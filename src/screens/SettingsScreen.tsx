@@ -41,6 +41,8 @@ export function SettingsScreen() {
       <View style={{ borderRadius: 14, overflow: 'hidden' }}>
         <ListRow icon="landmark" title="Bank account" subtitle="Deposit, withdraw, see activity" onPress={() => nav.navigate('Tabs', { screen: 'Bank' })} />
         <ListRow icon="tag" title="Categories" subtitle="Cash in and cash out categories" onPress={() => nav.navigate('Categories')} />
+        <ListRow icon="file-down" title="Books & Perse report" subtitle="PDF or Excel, with filters" onPress={() => nav.navigate('Report')} />
+        <ListRow icon="hand-coins" title="Kanks report" subtitle="What you lent and borrowed, as PDF or Excel" onPress={() => nav.navigate('KanksReport')} />
         <ListRow
           icon="hard-drive"
           title="Backup & restore"

@@ -21,9 +21,18 @@ export function KanksScreen({ navigation }: RootScreenProps<'Kanks'>) {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <Pressable onPress={() => navigation.navigate('KankPersonForm')} hitSlop={10} accessibilityLabel="Add person">
-          <Icon name="user-plus" size={22} color={colors.purple} />
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Pressable
+            onPress={() => navigation.navigate('KanksReport')}
+            hitSlop={10}
+            accessibilityLabel="Export report"
+            style={{ marginRight: 20 }}>
+            <Icon name="file-down" size={22} color={colors.purple} />
+          </Pressable>
+          <Pressable onPress={() => navigation.navigate('KankPersonForm')} hitSlop={10} accessibilityLabel="Add person">
+            <Icon name="user-plus" size={22} color={colors.purple} />
+          </Pressable>
+        </View>
       ),
     });
   }, [navigation]);

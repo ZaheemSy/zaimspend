@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { byRecent, listBooks } from '../db/repo';
 import { useLiveQuery, useStore } from '../store/useStore';
-import { Card, Empty, Screen } from '../components/ui';
+import { Card, Empty, matches, Screen, SearchBar } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { BookCard } from './HomeScreen';
 import { colors, radius, shadow } from '../theme';
@@ -15,21 +15,29 @@ export function BooksScreen({ navigation }: RootScreenProps<'Books'>) {
   const currency = useStore(s => s.currency);
   const books = useLiveQuery(() => listBooks());
   const insets = useSafeAreaInsets();
-  const list = byRecent(books ?? []);
-  const balance = list.reduce((t, b) => t + b.balance, 0);
+  const [q, setQ] = useState('');
+  const all = byRecent(books ?? []);
+  const list = all.filter(b => matches(b.name, q));
+  const balance = all.reduce((t, b) => t + b.balance, 0);
 
   return (
     <View style={{ flex: 1 }}>
       <Screen>
-        {list.length > 0 ? (
+        {all.length > 0 ? <SearchBar value={q} onChange={setQ} placeholder="Search books" /> : null}
+        {all.length > 0 && !q.trim() ? (
           <View style={s.summary}>
             <Text style={s.summaryLabel}>
-              {list.length} book{list.length === 1 ? '' : 's'}  ·  total balance
+              {all.length} book{all.length === 1 ? '' : 's'}  ·  total balance
             </Text>
             <Text style={[s.summaryAmount, balance < 0 && { color: colors.cashOut }]}>{formatMoney(balance, currency)}</Text>
           </View>
         ) : null}
-        {books && list.length === 0 ? (
+        {all.length > 0 && list.length === 0 ? (
+          <Card>
+            <Empty icon="search" title="No book found" text={`Nothing matches "${q.trim()}".`} />
+          </Card>
+        ) : null}
+        {books && all.length === 0 ? (
           <Card>
             <Empty
               icon="book-open"

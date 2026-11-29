@@ -1,6 +1,6 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { EntryType, LedgerKind } from '../db/repo';
+import type { EntryType, LedgerKind, LedgerRef } from '../db/repo';
 import type { KankDir, KankKind } from '../db/kanks';
 import type { PartyKind } from '../db/parties';
 
@@ -28,6 +28,9 @@ export type RootStackParamList = {
   Categories: undefined;
   Backup: { incomingUri?: string } | undefined;
   Kanks: undefined;
+  /** Books & Perse report, optionally starting with one book / Perse / firm / person picked. */
+  Report: { ledger?: LedgerRef; firmId?: string; personId?: string } | undefined;
+  KanksReport: { personId?: string } | undefined;
   KankPerson: { id: string };
   KankPersonForm: { id?: string } | undefined;
   /** New loan / payment (person optional for a loan; loanId pre-links a payment), or edit by id. */

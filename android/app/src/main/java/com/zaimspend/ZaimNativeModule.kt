@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.util.Base64
+import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.BaseActivityEventListener
@@ -307,6 +309,90 @@ class ZaimNativeModule(private val ctx: ReactApplicationContext) : ReactContextB
       promise.resolve(null)
     } catch (e: Exception) {
       promise.reject("SHARE_FAILED", e.message, e)
+    }
+  }
+
+  // ---------------------------------------------------------------- exported reports (PDF / Excel)
+
+  private fun decode(base64: String): ByteArray = Base64.decode(base64, Base64.DEFAULT)
+
+  private fun safeName(name: String): String = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+
+  /** Writes a report into the app cache and returns a content:// uri that can be shared or opened. */
+  @ReactMethod
+  fun writeCacheFile(fileName: String, base64: String, promise: Promise) {
+    Thread {
+      try {
+        val dir = File(ctx.cacheDir, "exports")
+        dir.mkdirs()
+        // Old exports are only needed while they are being shared.
+        dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24L * 3600 * 1000 }?.forEach { it.delete() }
+        val file = File(dir, safeName(fileName))
+        file.writeBytes(decode(base64))
+        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+        promise.resolve(uri.toString())
+      } catch (e: Exception) {
+        promise.reject("WRITE_FAILED", e.message, e)
+      }
+    }.start()
+  }
+
+  /** Saves a report into zaimspend-backup/reports (kept when the app is uninstalled). */
+  @ReactMethod
+  fun writeReportFile(fileName: String, base64: String, mimeType: String, promise: Promise) {
+    Thread {
+      try {
+        val folder = resolveFolder(create = true)
+          ?: throw IllegalStateException("No backup folder. Choose the backup folder first (Settings → Backup).")
+        val reports = folder.findFile("reports")?.takeIf { it.isDirectory } ?: folder.createDirectory("reports")
+          ?: throw IllegalStateException("Could not create the reports folder")
+        val name = safeName(fileName)
+        reports.findFile(name)?.delete()
+        val file = reports.createFile(mimeType, name) ?: throw IllegalStateException("Could not create $name")
+        ctx.contentResolver.openOutputStream(file.uri, "w")?.use { it.write(decode(base64)) }
+          ?: throw IllegalStateException("Could not open $name for writing")
+        promise.resolve(fileMap(file))
+      } catch (e: Exception) {
+        promise.reject("WRITE_FAILED", e.message, e)
+      }
+    }.start()
+  }
+
+  /** Share any content:// uri with the given type (application/pdf, Excel…). */
+  @ReactMethod
+  fun shareUri(uri: String, mimeType: String, title: String, promise: Promise) {
+    val activity = ctx.currentActivity ?: return promise.reject("NO_ACTIVITY", "App is not in the foreground")
+    try {
+      val u = Uri.parse(uri)
+      val send = Intent(Intent.ACTION_SEND).apply {
+        type = mimeType
+        putExtra(Intent.EXTRA_STREAM, u)
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        clipData = ClipData.newRawUri("", u)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      activity.startActivity(Intent.createChooser(send, title))
+      promise.resolve(null)
+    } catch (e: Exception) {
+      promise.reject("SHARE_FAILED", e.message, e)
+    }
+  }
+
+  /** Open a file in a viewer app (PDF viewer, Sheets / Excel). Resolves false if no app can open it. */
+  @ReactMethod
+  fun openUri(uri: String, mimeType: String, promise: Promise) {
+    val activity = ctx.currentActivity ?: return promise.reject("NO_ACTIVITY", "App is not in the foreground")
+    try {
+      val view = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(Uri.parse(uri), mimeType)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      activity.startActivity(Intent.createChooser(view, "Open with"))
+      promise.resolve(true)
+    } catch (e: android.content.ActivityNotFoundException) {
+      promise.resolve(false)
+    } catch (e: Exception) {
+      promise.reject("OPEN_FAILED", e.message, e)
     }
   }
 

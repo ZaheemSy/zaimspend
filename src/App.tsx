@@ -15,7 +15,6 @@ import { initDb } from './db/database';
 import { useStore } from './store/useStore';
 import { updateWidget } from './widget/updateWidget';
 import { INCOMING_FILE_EVENT, ZaimNative, zaimEvents } from './native/ZaimNative';
-import { Loading } from './components/ui';
 import { colors } from './theme';
 import type { RootStackParamList, TabParamList } from './navigation/types';
 import { getBank } from './db/repo';
@@ -33,6 +32,8 @@ import { BookFormScreen } from './screens/BookFormScreen';
 import { EntryScreen, QuickEntryScreen } from './screens/EntryScreen';
 import { KanksScreen } from './screens/KanksScreen';
 import { BooksScreen } from './screens/BooksScreen';
+import { ReportScreen } from './screens/ReportScreen';
+import { KanksReportScreen } from './screens/KanksReportScreen';
 import { ManagersScreen } from './screens/ManagersScreen';
 import { PartiesScreen, PartyFormScreen, PartyScreen } from './screens/PartiesScreen';
 import { KankPersonScreen } from './screens/KankPersonScreen';
@@ -62,6 +63,15 @@ const theme = {
   ...DefaultTheme,
   colors: { ...DefaultTheme.colors, primary: colors.primary, background: colors.bg, card: colors.card, text: colors.text },
 };
+
+/** Same image and place as the native splash (res/drawable/splash_background.xml), so the handover is seamless. */
+function SplashView() {
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+      <Image source={require('./assets/splash.png')} style={{ width: 145, height: 145 }} resizeMode="contain" />
+    </View>
+  );
+}
 
 function HeaderLogo() {
   return <Image source={require('./assets/logo.png')} style={{ width: 150, height: 50 }} resizeMode="contain" />;
@@ -168,7 +178,7 @@ export default function App() {
       </View>
     );
   }
-  if (!ready) return <Loading />;
+  if (!ready) return <SplashView />;
 
   return (
     <SafeAreaProvider>
@@ -199,6 +209,8 @@ export default function App() {
           <Stack.Screen name="Categories" component={CategoriesScreen} options={{ title: 'Categories' }} />
           <Stack.Screen name="Backup" component={BackupScreen} options={{ title: 'Backup & restore' }} />
           <Stack.Screen name="Kanks" component={KanksScreen} options={{ title: 'Kanks' }} />
+          <Stack.Screen name="Report" component={ReportScreen} options={{ title: 'Report' }} />
+          <Stack.Screen name="KanksReport" component={KanksReportScreen} options={{ title: 'Kanks report' }} />
           <Stack.Screen name="KankPerson" component={KankPersonScreen} options={{ title: 'Kanks' }} />
           <Stack.Screen name="KankPersonForm" component={KankPersonFormScreen} options={{ title: 'Person' }} />
           <Stack.Screen name="KankTxn" component={KankTxnScreen} options={{ title: 'Kanks' }} />

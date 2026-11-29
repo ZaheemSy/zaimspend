@@ -134,6 +134,14 @@ export function KankPersonScreen({ route, navigation }: RootScreenProps<'KankPer
           style={{ marginTop: 4 }}
         />
       ) : null}
+      {d.history.length ? (
+        <Button
+          title="Export statement (PDF / Excel)"
+          icon="file-down"
+          kind="ghost"
+          onPress={() => navigation.navigate('KanksReport', { personId: id })}
+        />
+      ) : null}
 
       {(['lent', 'borrowed'] as const).map(dir =>
         open(d[dir]).length ? (

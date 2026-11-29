@@ -200,9 +200,18 @@ export function BookScreen({ route, navigation }: RootScreenProps<'Book'>) {
     navigation.setOptions({
       title: info?.name ?? 'Book',
       headerRight: () => (
-        <Pressable onPress={() => navigation.navigate('BookForm', { id })} hitSlop={10} accessibilityLabel="Edit book">
-          <Icon name="pencil" size={20} color={colors.primary} />
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Pressable
+            onPress={() => navigation.navigate('Report', { ledger: { kind: 'book', id } })}
+            hitSlop={10}
+            accessibilityLabel="Export report"
+            style={{ marginRight: 20 }}>
+            <Icon name="file-down" size={21} color={colors.primary} />
+          </Pressable>
+          <Pressable onPress={() => navigation.navigate('BookForm', { id })} hitSlop={10} accessibilityLabel="Edit book">
+            <Icon name="pencil" size={20} color={colors.primary} />
+          </Pressable>
+        </View>
       ),
     });
   }, [navigation, info?.name, id]);
@@ -216,13 +225,22 @@ export function PettyScreen({ route, navigation }: RootScreenProps<'Petty'>) {
   useLayoutEffect(() => {
     navigation.setOptions({
       title: info?.name ?? 'Perse',
-      headerRight: independent
-        ? () => (
+      headerRight: () => (
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Pressable
+            onPress={() => navigation.navigate('Report', { ledger: { kind: 'petty', id } })}
+            hitSlop={10}
+            accessibilityLabel="Export report"
+            style={independent ? { marginRight: 20 } : undefined}>
+            <Icon name="file-down" size={21} color={colors.primary} />
+          </Pressable>
+          {independent ? (
             <Pressable onPress={() => navigation.navigate('PettyForm', { id })} hitSlop={10} accessibilityLabel="Edit Perse">
               <Icon name="pencil" size={20} color={colors.primary} />
             </Pressable>
-          )
-        : undefined,
+          ) : null}
+        </View>
+      ),
     });
   }, [navigation, info?.name, independent, id]);
   return <LedgerView ledger={{ kind: 'petty', id }} />;

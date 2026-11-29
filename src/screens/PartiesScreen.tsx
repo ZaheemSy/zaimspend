@@ -154,6 +154,13 @@ export function PartyScreen({ route, navigation }: RootScreenProps<'Party'>) {
         <Stat label="Entries" value={String(p.count)} color={colors.text} />
       </View>
 
+      <Button
+        title="Export report"
+        icon="file-down"
+        kind="secondary"
+        onPress={() => navigation.navigate('Report', kind === 'firm' ? { firmId: id } : { personId: id })}
+        style={{ marginBottom: 8 }}
+      />
       {kind === 'person' && p.kankCount ? (
         <Button
           title="Open in Kanks"

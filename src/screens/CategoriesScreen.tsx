@@ -12,13 +12,18 @@ import {
   updateCategory,
 } from '../db/repo';
 import { dataChanged, useStore } from '../store/useStore';
-import { Button, Card, Chip, Screen, SectionTitle, styles as ui } from '../components/ui';
+import { Button, Card, Chip, Empty, matches, Screen, SearchBar, SectionTitle, styles as ui } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { IconPicker } from '../components/CategoryPicker';
 import { CATEGORY_COLORS, colors } from '../theme';
 
 export function CategoriesScreen() {
   const categories = useStore(s => s.categories).filter(c => !c.isSystem);
+  const allSubs = useStore(s => s.subcategories);
+  const [q, setQ] = useState('');
+  const searching = !!q.trim();
+  /** A category matches by its own name or by one of its sub-categories. */
+  const hit = (c: Category) => matches(c.name, q) || allSubs.some(x => x.categoryId === c.id && matches(x.name, q));
   const [kind, setKind] = useState<EntryType>('out');
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('tag');
@@ -38,6 +43,7 @@ export function CategoriesScreen() {
   };
 
   const shown = categories.filter(c => c.kind === kind);
+  const found = (k: EntryType) => categories.filter(c => c.kind === k && hit(c));
 
   return (
     <Screen>
@@ -66,12 +72,37 @@ export function CategoriesScreen() {
         <Button title="Add category" icon="plus" onPress={add} disabled={!name.trim()} />
       </Card>
 
-      <SectionTitle>{kind === 'in' ? 'Cash in categories' : 'Cash out categories'}</SectionTitle>
-      <View style={{ borderRadius: 14, overflow: 'hidden' }}>
-        {shown.map(c => (
-          <CategoryItem key={c.id} c={c} />
-        ))}
-      </View>
+      <SearchBar value={q} onChange={setQ} placeholder="Search categories and sub-categories" style={{ marginTop: 16, marginBottom: 0 }} />
+      {searching ? (
+        <>
+          {(['out', 'in'] as EntryType[]).map(k =>
+            found(k).length ? (
+              <View key={k}>
+                <SectionTitle>{k === 'in' ? 'Cash in' : 'Cash out'}</SectionTitle>
+                <View style={{ borderRadius: 14, overflow: 'hidden' }}>
+                  {found(k).map(c => (
+                    <CategoryItem key={c.id} c={c} />
+                  ))}
+                </View>
+              </View>
+            ) : null,
+          )}
+          {!found('out').length && !found('in').length ? (
+            <Card style={{ marginTop: 12 }}>
+              <Empty icon="search" title="No category found" text={`Nothing matches "${q.trim()}".`} />
+            </Card>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <SectionTitle>{kind === 'in' ? 'Cash in categories' : 'Cash out categories'}</SectionTitle>
+          <View style={{ borderRadius: 14, overflow: 'hidden' }}>
+            {shown.map(c => (
+              <CategoryItem key={c.id} c={c} />
+            ))}
+          </View>
+        </>
+      )}
       <Text style={{ color: colors.faint, marginTop: 10, fontSize: 12 }}>
         Tap a category to edit it or add sub-categories (e.g. Food › Restaurant). Hidden categories keep their history
         but do not show when adding entries. Deleting a custom category makes its entries uncategorized.

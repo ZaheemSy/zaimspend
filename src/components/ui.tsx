@@ -171,6 +171,43 @@ export function ListRow({
   );
 }
 
+/** Rounded search box with a clear (x) button. */
+export function SearchBar({
+  value,
+  onChange,
+  placeholder = 'Search',
+  style,
+}: {
+  value: string;
+  onChange: (t: string) => void;
+  placeholder?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[styles.search, style]}>
+      <Icon name="search" size={18} color={colors.faint} />
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor={colors.faint}
+        style={styles.searchInput}
+        returnKeyType="search"
+        autoCorrect={false}
+      />
+      {value ? (
+        <Pressable onPress={() => onChange('')} hitSlop={10} accessibilityLabel="Clear search">
+          <Icon name="x" size={18} color={colors.sub} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** Case-insensitive "contains" for search boxes. */
+export const matches = (text: string | null | undefined, query: string) =>
+  !query.trim() || (text ?? '').toLowerCase().includes(query.trim().toLowerCase());
+
 export function Empty({ icon, title, text }: { icon: string; title: string; text?: string }) {
   return (
     <View style={styles.empty}>
@@ -259,6 +296,17 @@ export const styles = StyleSheet.create({
   },
   rowTitle: { fontSize: 16, color: colors.text, fontWeight: '600' },
   rowSub: { fontSize: 13, color: colors.sub, marginTop: 2 },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 14,
+    marginBottom: 12,
+  },
+  searchInput: { flex: 1, fontSize: 15, color: colors.text, paddingVertical: 10, marginLeft: 8 },
   empty: { alignItems: 'center', paddingVertical: 48, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 12 },
   emptyText: { fontSize: 14, color: colors.sub, marginTop: 6, textAlign: 'center' },

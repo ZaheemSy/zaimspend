@@ -144,7 +144,7 @@ const toCategory = (r: any): Category => ({
   sortOrder: Number(r.sort_order ?? 0),
 });
 
-const toEntry = (r: any): Entry => ({
+export const toEntry = (r: any): Entry => ({
   id: r.id,
   ledgerKind: r.ledger_kind,
   ledgerId: r.ledger_id,
@@ -657,9 +657,9 @@ export async function deleteSubcategory(id: string): Promise<void> {
 
 // ---------- Entries ----------
 
-const ENTRY_COLUMNS = `e.*, c.name AS c_name, c.icon AS c_icon, c.color AS c_color,
+export const ENTRY_COLUMNS = `e.*, c.name AS c_name, c.icon AS c_icon, c.color AS c_color,
   sc.name AS sc_name, pe.name AS pe_name, f.name AS f_name`;
-const ENTRY_JOINS = `
+export const ENTRY_JOINS = `
   LEFT JOIN categories c ON c.id = e.category_id
   LEFT JOIN subcategories sc ON sc.id = e.subcategory_id
   LEFT JOIN kank_people pe ON pe.id = e.person_id

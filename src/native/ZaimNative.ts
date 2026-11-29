@@ -26,6 +26,13 @@ interface ZaimNativeSpec {
   /** Pick any backup file (e.g. one downloaded from WhatsApp). Returns uri or null. */
   pickBackupFile(): Promise<string | null>;
   shareFile(uri: string, title: string): Promise<void>;
+  /** Writes base64 bytes to the app cache; returns a shareable content:// uri. */
+  writeCacheFile(fileName: string, base64: string): Promise<string>;
+  /** Saves base64 bytes into zaimspend-backup/reports. Needs the backup folder to be chosen. */
+  writeReportFile(fileName: string, base64: string, mimeType: string): Promise<BackupFileInfo>;
+  shareUri(uri: string, mimeType: string, title: string): Promise<void>;
+  /** false if no app on the phone can open this type. */
+  openUri(uri: string, mimeType: string): Promise<boolean>;
   deleteFile(uri: string): Promise<boolean>;
   /** A .json file opened with ZaimSpend from WhatsApp / Files, if any (consumed once). */
   consumeIncomingFile(): Promise<string | null>;

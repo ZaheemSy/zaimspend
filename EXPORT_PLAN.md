@@ -1,6 +1,6 @@
 # Export plan: PDF and Excel reports
 
-Agreed with the user on 30/11/2026. Status: **not started**. Read `CLAUDE.md` first for how the app and code are organised.
+Agreed with the user on 30/11/2026. Status: **built 30/11/2026** (code in `src/reports/`, screens `ReportScreen` / `KanksReportScreen`, tests in `__tests__/reports.test.ts`). Read `CLAUDE.md` first for how the app and code are organised.
 Everything below was decided in discussion; do not re-ask settled points. Only the items under "Still to decide" are open.
 
 General rules for every report:
@@ -137,10 +137,15 @@ A column is hidden when **exactly one** value is picked for it; that value goes 
 - Put the report-building logic in plain functions (e.g. `src/reports/`) with Jest tests for the column rules and totals, separate
   from the screens.
 
-## Still to decide
+## Decisions made while building
 
-- **Note in the PDF**: add it to the Firm / Person cell (making it a "Details" column), or keep notes in Excel only?
+- **Note in the PDF**: shown as a small grey second line inside the Firm / Person cell (the user's columns stay as designed).
+  When one firm and one person are both picked, that column becomes **Note**.
+- Rows that are not grouped by book (several books, grouping by category / firm / person / date only) get the book name in that grey line.
+- Kanks: the statement period only applies to statements; the summary is always as of today.
+- Files are made in the app cache and can be **Open**ed, **Share**d, or **Save**d to `zaimspend-backup/reports`.
+
+## Still to decide
 - **"Works at" on people**: an optional firm on each person (John → QS) that fills in the Firm on a new entry automatically
   (still editable; each entry keeps its own firm so history stays right). Build it with the export or not?
-- **Technical**: how to make the PDF (Android print-to-PDF from an HTML page, or a PDF library) and the `.xlsx` (e.g. SheetJS) needs
-  checking against the app's React Native version before starting.
+- Firm column in the Kanks summary: only possible once people have a "Works at" firm.

@@ -1,10 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { listPrivatePetties, PrivatePetty } from '../db/repo';
 import { useLiveQuery, useStore } from '../store/useStore';
-import { Button, Card, Empty, Screen, SectionTitle } from '../components/ui';
+import { Button, Card, Empty, matches, Screen, SearchBar, SectionTitle } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { colors, radius, shadow } from '../theme';
 import { formatMoney } from '../utils/money';
@@ -18,6 +18,8 @@ export function PettyListScreen() {
   const currency = useStore(s => s.currency);
   const list = useLiveQuery(() => listPrivatePetties());
   const total = (list ?? []).reduce((a, p) => a + p.balance, 0);
+  const [q, setQ] = useState('');
+  const shown = (list ?? []).filter(p => matches(p.name, q));
 
   return (
     <Screen>
@@ -35,6 +37,12 @@ export function PettyListScreen() {
       <Button title="Add cash to Perse" icon="plus" onPress={() => nav.navigate('PettyForm')} />
 
       <SectionTitle>Perse</SectionTitle>
+      {list && list.length > 1 ? <SearchBar value={q} onChange={setQ} placeholder="Search Perse" /> : null}
+      {list && list.length > 0 && shown.length === 0 ? (
+        <Card>
+          <Empty icon="search" title="No Perse found" text={`Nothing matches "${q.trim()}".`} />
+        </Card>
+      ) : null}
       {list && list.length === 0 ? (
         <Card>
           <Empty
@@ -44,7 +52,7 @@ export function PettyListScreen() {
           />
         </Card>
       ) : null}
-      {(list ?? []).map(p => (
+      {shown.map(p => (
         <PettyCard key={p.id} p={p} currency={currency} onPress={() => nav.navigate('Petty', { id: p.id })} />
       ))}
     </Screen>
