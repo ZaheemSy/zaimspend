@@ -1,0 +1,91 @@
+/**
+ * Managers: sub-categories, firms and people on entries, run against a real in-memory SQLite (node:sqlite).
+ */
+jest.mock('@op-engineering/op-sqlite', () => {
+  const { DatabaseSync } = require('node:sqlite');
+  return {
+    open: () => {
+      const d = new DatabaseSync(':memory:');
+      const execute = async (sql: string, params: any[] = []) => ({ rows: d.prepare(sql).all(...params) });
+      return {
+        execute,
+        transaction: async (fn: (tx: any) => Promise<void>) => {
+          d.exec('BEGIN');
+          try {
+            await fn({ execute });
+            d.exec('COMMIT');
+          } catch (e) {
+            d.exec('ROLLBACK');
+            throw e;
+          }
+        },
+      };
+    },
+  };
+});
+
+import { initDb, PRIVATE_PETTY_ID } from '../src/db/database';
+import * as repo from '../src/db/repo';
+import * as parties from '../src/db/parties';
+import * as kanks from '../src/db/kanks';
+
+const petty = { kind: 'petty' as const, id: PRIVATE_PETTY_ID };
+
+beforeAll(() => initDb());
+
+test('an entry with category, sub-category, person and firm', async () => {
+  const restaurant = await repo.addSubcategory('cat_food', 'Restaurant');
+  expect((await repo.addSubcategory('cat_food', ' restaurant ')).id).toBe(restaurant.id);
+  const personId = await parties.ensureParty('person', 'Ali');
+  const firmId = await parties.ensureParty('firm', 'Al Baik');
+  expect(await parties.ensureParty('firm', 'al baik')).toBe(firmId);
+
+  const id = await repo.addEntry({
+    ...petty,
+    type: 'out',
+    amount: 10000,
+    categoryId: 'cat_food',
+    subcategoryId: restaurant.id,
+    personId,
+    firmId,
+  });
+  const e = (await repo.getEntry(id))!;
+  expect([e.categoryName, e.subcategoryName, e.personName, e.firmName]).toEqual(['Food', 'Restaurant', 'Ali', 'Al Baik']);
+
+  const firm = (await parties.getParty('firm', firmId))!;
+  expect([firm.count, firm.totalOut]).toEqual([1, 10000]);
+  expect((await repo.listEntriesFor('person_id', personId)).map(x => x.id)).toEqual([id]);
+
+  // Changing the category drops a sub-category that belonged to the old one
+  await repo.updateEntry(id, { categoryId: 'cat_transport' });
+  expect((await repo.getEntry(id))!.subcategoryId).toBeNull();
+  await repo.updateEntry(id, { categoryId: 'cat_food', subcategoryId: restaurant.id, firmId: null });
+  expect((await repo.getEntry(id))!.firmId).toBeNull();
+
+  // Deleting a sub-category / person keeps the entry
+  await repo.deleteSubcategory(restaurant.id);
+  await parties.deleteParty('person', personId);
+  const after = (await repo.getEntry(id))!;
+  expect([after.amount, after.categoryId, after.subcategoryId, after.personId]).toEqual([10000, 'cat_food', null, null]);
+});
+
+test('people are shared with Kanks', async () => {
+  const { personId } = await kanks.addKankTxn({ personName: 'Sara', kind: 'loan', dir: 'lent', amount: 500, at: new Date().toISOString() });
+  expect(await parties.ensureParty('person', 'SARA')).toBe(personId);
+  const sara = (await parties.listParties('person')).find(p => p.id === personId)!;
+  expect(sara.kankCount).toBe(1);
+  await expect(parties.createParty('person', { name: 'sara' })).rejects.toThrow('already');
+});
+
+test('managers are in the backup', async () => {
+  const sub = await repo.addSubcategory('cat_food', 'Cafe');
+  const firmId = await parties.createParty('firm', { name: 'Carrefour', phone: '123' });
+  await repo.addEntry({ ...petty, type: 'out', amount: 300, categoryId: 'cat_food', subcategoryId: sub.id, firmId });
+  const snap = await repo.exportAll();
+  await repo.replaceAll({ ...snap, subcategories: [], firms: [], entries: [] });
+  expect(await parties.listParties('firm')).toEqual([]);
+  await repo.replaceAll(snap);
+  const f = (await parties.listParties('firm')).find(x => x.id === firmId)!;
+  expect([f.name, f.phone, f.count]).toEqual(['Carrefour', '123', 1]);
+  expect((await repo.listSubcategories()).map(s => s.name)).toContain('Cafe');
+});

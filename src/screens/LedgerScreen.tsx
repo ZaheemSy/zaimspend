@@ -1,0 +1,288 @@
+import React, { useLayoutEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import {
+  categoryBreakdown,
+  Entry,
+  EntryType,
+  getLedgerInfo,
+  getLedgerSummary,
+  LedgerRef,
+  listBooks,
+  listEntries,
+} from '../db/repo';
+import { useLiveQuery, useStore } from '../store/useStore';
+import { Button, Chip, Empty, Loading, SectionTitle } from '../components/ui';
+import { EntryRow } from '../components/EntryRow';
+import { Breakdown } from '../components/Breakdown';
+import { Icon } from '../components/Icon';
+import { colors, radius, shadow } from '../theme';
+import { formatMoney } from '../utils/money';
+import { dayKey, formatDayHeader } from '../utils/date';
+import type { RootScreenProps, RootStackParamList } from '../navigation/types';
+
+type Nav = NativeStackNavigationProp<RootStackParamList>;
+type View_ = 'entries' | 'categories';
+type Filter = 'all' | EntryType;
+
+/** A book, or a Perse (a book's, or the private one). Same layout, different header. */
+export function LedgerView({ ledger }: { ledger: LedgerRef }) {
+  const nav = useNavigation<Nav>();
+  const insets = useSafeAreaInsets();
+  const currency = useStore(s => s.currency);
+  const [view, setView] = useState<View_>('entries');
+  const [filter, setFilter] = useState<Filter>('all');
+  const key = [ledger.kind, ledger.id];
+
+  const info = useLiveQuery(() => getLedgerInfo(ledger), key);
+  const summary = useLiveQuery(() => getLedgerSummary(ledger), key);
+  const entries = useLiveQuery(
+    () => listEntries(ledger, { type: filter === 'all' ? undefined : filter, limit: 500 }),
+    [...key, filter],
+  );
+  const inRows = useLiveQuery(() => categoryBreakdown(ledger, 'in'), key);
+  const outRows = useLiveQuery(() => categoryBreakdown(ledger, 'out'), key);
+  const bookPetty = useLiveQuery(async () => {
+    if (ledger.kind !== 'book') return null;
+    const b = (await listBooks()).find(x => x.id === ledger.id);
+    return b ? { id: b.pettyId, balance: b.pettyBalance } : null;
+  }, key);
+
+  if (!summary || info === undefined) return <Loading />;
+  if (info === null) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <Empty icon="info" title="This was deleted" />
+      </View>
+    );
+  }
+
+  const isPetty = ledger.kind === 'petty';
+  const openEntry = (e: Entry) => nav.navigate('Entry', { id: e.id });
+  const add = (type: EntryType) => nav.navigate('Entry', { kind: ledger.kind, ledgerId: ledger.id, type });
+
+  // Group entries by day
+  const groups: { key: string; title: string; net: number; items: Entry[] }[] = [];
+  for (const e of entries ?? []) {
+    const k = dayKey(e.at);
+    let g = groups[groups.length - 1];
+    if (!g || g.key !== k) {
+      g = { key: k, title: formatDayHeader(e.at), net: 0, items: [] };
+      groups.push(g);
+    }
+    g.net += e.type === 'in' ? e.amount : -e.amount;
+    g.items.push(e);
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
+        <View style={[s.hero, isPetty && { backgroundColor: colors.warn }]}>
+          <View style={s.ring} />
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Icon name={isPetty ? 'wallet' : 'book-open'} size={16} color="#FFFFFFCC" />
+            <Text style={s.heroLabel}>
+              {isPetty ? (info.bookName ? `Perse of ${info.bookName}` : `${info.name}  ·  independent`) : 'Book balance'}
+            </Text>
+          </View>
+          <Text style={s.heroAmount}>{formatMoney(summary.balance, currency)}</Text>
+          <View style={s.heroStats}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.statLabel}>Total cash in</Text>
+              <Text style={s.statValue}>{formatMoney(summary.totalIn, currency)}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.statLabel}>Total cash out</Text>
+              <Text style={s.statValue}>{formatMoney(summary.totalOut, currency)}</Text>
+            </View>
+          </View>
+        </View>
+
+        {bookPetty ? (
+          <Pressable onPress={() => nav.navigate('Petty', { id: bookPetty.id })} style={s.pettyCard}>
+            <View style={s.pettyIcon}>
+              <Icon name="wallet" size={20} color={colors.warn} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.pettyTitle}>Perse</Text>
+              <Text style={s.pettySub}>Separate cash in / cash out for this book</Text>
+            </View>
+            <Text style={s.pettyAmount}>{formatMoney(bookPetty.balance, currency)}</Text>
+            <Icon name="chevron-right" size={20} color={colors.faint} />
+          </Pressable>
+        ) : null}
+
+        <View style={s.tabs}>
+          {(
+            [
+              { k: 'entries', label: 'Entries', icon: 'layers' },
+              { k: 'categories', label: 'By category', icon: 'chart-pie' },
+            ] as const
+          ).map(t => (
+            <Pressable key={t.k} onPress={() => setView(t.k)} style={[s.tab, view === t.k && s.tabOn]}>
+              <Icon name={t.icon} size={16} color={view === t.k ? colors.primary : colors.sub} />
+              <Text style={[s.tabText, view === t.k && { color: colors.text }]}>{t.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {view === 'entries' ? (
+          <>
+            <View style={{ flexDirection: 'row', marginTop: 4 }}>
+              <Chip label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
+              <Chip
+                label="Cash in"
+                icon="arrow-down-left"
+                color={colors.cashIn}
+                selected={filter === 'in'}
+                onPress={() => setFilter('in')}
+              />
+              <Chip
+                label="Cash out"
+                icon="arrow-up-right"
+                color={colors.cashOut}
+                selected={filter === 'out'}
+                onPress={() => setFilter('out')}
+              />
+            </View>
+            {entries && entries.length === 0 ? (
+              <Empty
+                icon={isPetty ? 'wallet' : 'book-open'}
+                title="No entries yet"
+                text={
+                  isPetty
+                    ? 'Add cash in to fund this Perse. You will be asked if it comes from the main account.'
+                    : 'Use Cash in and Cash out below. Every entry updates your bank account.'
+                }
+              />
+            ) : null}
+            {groups.map(g => (
+              <View key={g.key}>
+                <SectionTitle
+                  right={
+                    <Text style={[s.dayTotal, { color: g.net < 0 ? colors.cashOut : colors.cashIn }]}>
+                      {g.net < 0 ? '-' : '+'}
+                      {formatMoney(Math.abs(g.net), currency)}
+                    </Text>
+                  }>
+                  {g.title}
+                </SectionTitle>
+                <View style={s.list}>
+                  {g.items.map(e => (
+                    <EntryRow key={e.id} e={e} currency={currency} onPress={() => openEntry(e)} />
+                  ))}
+                </View>
+              </View>
+            ))}
+          </>
+        ) : (
+          <>
+            <Breakdown ledger={ledger} type="in" rows={inRows} currency={currency} onOpenEntry={openEntry} />
+            <Breakdown ledger={ledger} type="out" rows={outRows} currency={currency} onOpenEntry={openEntry} />
+          </>
+        )}
+      </ScrollView>
+
+      <View style={[s.footer, { paddingBottom: 12 + insets.bottom }]}>
+        <Button title="Cash in" icon="plus" color={colors.cashIn} onPress={() => add('in')} style={{ flex: 1, marginRight: 8 }} />
+        <Button title="Cash out" icon="minus" color={colors.cashOut} onPress={() => add('out')} style={{ flex: 1 }} />
+      </View>
+    </View>
+  );
+}
+
+export function BookScreen({ route, navigation }: RootScreenProps<'Book'>) {
+  const { id } = route.params;
+  const info = useLiveQuery(() => getLedgerInfo({ kind: 'book', id }), [id]);
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      title: info?.name ?? 'Book',
+      headerRight: () => (
+        <Pressable onPress={() => navigation.navigate('BookForm', { id })} hitSlop={10} accessibilityLabel="Edit book">
+          <Icon name="pencil" size={20} color={colors.primary} />
+        </Pressable>
+      ),
+    });
+  }, [navigation, info?.name, id]);
+  return <LedgerView ledger={{ kind: 'book', id }} />;
+}
+
+export function PettyScreen({ route, navigation }: RootScreenProps<'Petty'>) {
+  const { id } = route.params;
+  const info = useLiveQuery(() => getLedgerInfo({ kind: 'petty', id }), [id]);
+  const independent = !!info && !info.bookId;
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      title: info?.name ?? 'Perse',
+      headerRight: independent
+        ? () => (
+            <Pressable onPress={() => navigation.navigate('PettyForm', { id })} hitSlop={10} accessibilityLabel="Edit Perse">
+              <Icon name="pencil" size={20} color={colors.primary} />
+            </Pressable>
+          )
+        : undefined,
+    });
+  }, [navigation, info?.name, independent, id]);
+  return <LedgerView ledger={{ kind: 'petty', id }} />;
+}
+
+const s = StyleSheet.create({
+  hero: { backgroundColor: colors.primary, borderRadius: radius.lg, padding: 20, marginBottom: 12, overflow: 'hidden', ...shadow },
+  ring: {
+    position: 'absolute',
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    borderWidth: 24,
+    borderColor: 'rgba(255,255,255,0.12)',
+    right: -40,
+    top: -50,
+  },
+  heroLabel: { color: '#FFFFFFCC', fontSize: 13, fontWeight: '600', marginLeft: 6 },
+  heroAmount: { color: '#FFFFFF', fontSize: 32, fontWeight: '800', marginTop: 4 },
+  heroStats: { flexDirection: 'row', marginTop: 14 },
+  statLabel: { color: '#FFFFFFBB', fontSize: 12 },
+  statValue: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', marginTop: 2 },
+  pettyCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+    padding: 12,
+    marginBottom: 12,
+    ...shadow,
+  },
+  pettyIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: colors.yellowSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  pettyTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  pettySub: { fontSize: 12, color: colors.sub, marginTop: 2 },
+  pettyAmount: { fontSize: 15, fontWeight: '800', color: colors.warn, marginRight: 4 },
+  tabs: { flexDirection: 'row', backgroundColor: '#F4ECE4', borderRadius: radius.pill, padding: 4, marginBottom: 8 },
+  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderRadius: radius.pill },
+  tabOn: { backgroundColor: colors.card, ...shadow },
+  tabText: { fontSize: 14, fontWeight: '700', color: colors.sub, marginLeft: 6 },
+  list: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.card, ...shadow },
+  dayTotal: { fontSize: 13, fontWeight: '700' },
+  footer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    padding: 12,
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    ...shadow,
+    elevation: 10,
+  },
+});

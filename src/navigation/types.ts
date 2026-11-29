@@ -1,0 +1,37 @@
+import type { NavigatorScreenParams } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { EntryType, LedgerKind } from '../db/repo';
+import type { KankDir, KankKind } from '../db/kanks';
+import type { PartyKind } from '../db/parties';
+
+export type TabParamList = {
+  Home: undefined;
+  Managers: undefined;
+  Bank: undefined;
+  Settings: undefined;
+};
+
+export type RootStackParamList = {
+  Tabs: NavigatorScreenParams<TabParamList> | undefined;
+  BankSetup: undefined;
+  Books: undefined;
+  PettyList: undefined;
+  Parties: { kind: PartyKind };
+  Party: { kind: PartyKind; id: string };
+  PartyForm: { kind: PartyKind; id?: string };
+  Book: { id: string };
+  Petty: { id: string };
+  BookForm: { id?: string } | undefined;
+  PettyForm: { id?: string } | undefined;
+  Entry: { kind: LedgerKind; ledgerId: string; type: EntryType } | { id: string };
+  QuickEntry: { amount?: string; type?: EntryType } | undefined;
+  Categories: undefined;
+  Backup: { incomingUri?: string } | undefined;
+  Kanks: undefined;
+  KankPerson: { id: string };
+  KankPersonForm: { id?: string } | undefined;
+  /** New loan / payment (person optional for a loan; loanId pre-links a payment), or edit by id. */
+  KankTxn: { kind: KankKind; dir: KankDir; personId?: string; loanId?: string } | { id: string };
+};
+
+export type RootScreenProps<T extends keyof RootStackParamList> = NativeStackScreenProps<RootStackParamList, T>;

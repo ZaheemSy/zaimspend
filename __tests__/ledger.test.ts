@@ -1,0 +1,127 @@
+/**
+ * Money flow between the bank, books and Perse, run against a real in-memory SQLite (node:sqlite).
+ */
+jest.mock('@op-engineering/op-sqlite', () => {
+  const { DatabaseSync } = require('node:sqlite');
+  return {
+    open: () => {
+      const d = new DatabaseSync(':memory:');
+      const execute = async (sql: string, params: any[] = []) => ({ rows: d.prepare(sql).all(...params) });
+      return {
+        execute,
+        transaction: async (fn: (tx: any) => Promise<void>) => {
+          d.exec('BEGIN');
+          try {
+            await fn({ execute });
+            d.exec('COMMIT');
+          } catch (e) {
+            d.exec('ROLLBACK');
+            throw e;
+          }
+        },
+      };
+    },
+  };
+});
+
+import { initDb, PRIVATE_PETTY_ID } from '../src/db/database';
+import * as repo from '../src/db/repo';
+
+const AED = (n: number) => n * 100;
+
+test('bank, books and Perse stay consistent', async () => {
+  await initDb();
+  expect((await repo.getBank()).isSetup).toBe(false);
+
+  await repo.setupBank({ name: 'Main', amount: AED(1000000) });
+  expect((await repo.getBank()).balance).toBe(AED(1000000));
+
+  const shop = await repo.createBook('Shop');
+  await repo.addEntry({ kind: 'book', id: shop, type: 'in', amount: AED(20000), categoryId: 'cat_in_sales' });
+  await repo.addEntry({ kind: 'book', id: shop, type: 'out', amount: AED(3000), categoryId: 'cat_rent' });
+  expect((await repo.getBank()).balance).toBe(AED(1017000));
+
+  // Book Perse funded from the main account
+  const book = (await repo.getBook(shop))!;
+  const pettyRef = { kind: 'petty' as const, id: book.pettyId };
+  const pid = await repo.addEntry({ ...pettyRef, type: 'in', amount: AED(5000), categoryId: null, fromMain: true });
+  expect((await repo.getBank()).balance).toBe(AED(1012000));
+  const bookOuts = await repo.listEntries({ kind: 'book', id: shop }, { type: 'out' });
+  expect(bookOuts.find(e => e.categoryId === 'cat_petty')?.amount).toBe(AED(5000));
+  expect((await repo.getLedgerSummary(pettyRef)).balance).toBe(AED(5000));
+
+  // Perse spending does not touch the bank or the book
+  await repo.addEntry({ ...pettyRef, type: 'out', amount: AED(1200), categoryId: 'cat_food' });
+  expect((await repo.getLedgerSummary(pettyRef)).balance).toBe(AED(3800));
+  expect((await repo.getBank()).balance).toBe(AED(1012000));
+
+  // Perse from elsewhere
+  await repo.addEntry({ ...pettyRef, type: 'in', amount: AED(500), categoryId: null, fromMain: false });
+  expect((await repo.getBank()).balance).toBe(AED(1012000));
+
+  // Editing the funded amount mirrors to the book line
+  await repo.updateEntry(pid, { amount: AED(6000) });
+  expect((await repo.getBank()).balance).toBe(AED(1011000));
+
+  // Category breakdown
+  const outRows = await repo.categoryBreakdown({ kind: 'book', id: shop }, 'out');
+  expect(outRows.map(r => [r.name, r.total])).toEqual([
+    ['Perse', AED(6000)],
+    ['Rent', AED(3000)],
+  ]);
+
+  // Private Perse linked to the bank
+  const priv = { kind: 'petty' as const, id: PRIVATE_PETTY_ID };
+  const privId = await repo.addEntry({ ...priv, type: 'in', amount: AED(1000), categoryId: null, fromMain: true });
+  expect((await repo.getBank()).balance).toBe(AED(1010000));
+  const act = await repo.listBankActivity();
+  expect(act.some(a => a.kind === 'petty' && a.amount === AED(1000))).toBe(true);
+  await repo.deleteEntry(privId);
+  expect((await repo.getBank()).balance).toBe(AED(1011000));
+
+  // Deleting the book line removes the Perse-in too
+  const line = (await repo.listEntries({ kind: 'book', id: shop }, { categoryId: 'cat_petty' }))[0];
+  await repo.deleteEntry(line.id);
+  expect(await repo.getEntry(pid)).toBeNull();
+  expect((await repo.getBank()).balance).toBe(AED(1017000));
+
+  // Backup round trip
+  const snap = await repo.exportAll();
+  await repo.replaceAll(snap);
+  expect((await repo.getBank()).balance).toBe(AED(1017000));
+  expect((await repo.listBooks()).length).toBe(1);
+
+  // Deleting the book removes its effect on the bank
+  await repo.deleteBook(shop);
+  expect((await repo.getBank()).balance).toBe(AED(1000000));
+});
+
+test('any number of independent Perse wallets', async () => {
+  const start = (await repo.getBank()).balance;
+  const driver = await repo.createPrivatePetty('Driver');
+  const office = await repo.createPrivatePetty('Office');
+  await repo.addEntry({ kind: 'petty', id: driver, type: 'in', amount: AED(2000), categoryId: null, fromMain: true });
+  await repo.addEntry({ kind: 'petty', id: driver, type: 'out', amount: AED(300), categoryId: 'cat_fuel' });
+  await repo.addEntry({ kind: 'petty', id: office, type: 'in', amount: AED(700), categoryId: null, fromMain: false });
+
+  const list = await repo.listPrivatePetties();
+  expect(list.map(p => [p.name, p.balance])).toEqual([
+    ['Perse', 0],
+    ['Driver', AED(1700)],
+    ['Office', AED(700)],
+  ]);
+  expect((await repo.getBank()).balance).toBe(start - AED(2000));
+  const act = await repo.listBankActivity();
+  expect(act.find(a => a.kind === 'petty')?.pettyName).toBe('Driver');
+
+  // Independent wallets show up for quick entry
+  expect((await repo.listLedgers()).filter(l => !l.bookId).map(l => l.name)).toEqual(['Perse', 'Driver', 'Office']);
+
+  // Deleting a wallet puts its bank funding back
+  await repo.deletePrivatePetty(driver);
+  expect((await repo.getBank()).balance).toBe(start);
+  expect((await repo.listPrivatePetties()).length).toBe(2);
+  await repo.deletePrivatePetty(PRIVATE_PETTY_ID);
+  await repo.deletePrivatePetty(office);
+  expect(await repo.getQuickLedger()).toBeNull();
+});
