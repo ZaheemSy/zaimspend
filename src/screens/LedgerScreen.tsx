@@ -22,12 +22,13 @@ import { colors, radius, shadow } from '../theme';
 import { formatMoney } from '../utils/money';
 import { dayKey, formatDayHeader } from '../utils/date';
 import type { RootScreenProps, RootStackParamList } from '../navigation/types';
+import { PurseView } from './PurseScreen';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type View_ = 'entries' | 'categories';
 type Filter = 'all' | EntryType;
 
-/** A book, or a Perse (a book's, or the private one). Same layout, different header. */
+/** A book. (A Perse has its own page, PurseView in PurseScreen.tsx: Spend and Money added tabs.) */
 export function LedgerView({ ledger }: { ledger: LedgerRef }) {
   const nav = useNavigation<Nav>();
   const insets = useSafeAreaInsets();
@@ -107,7 +108,7 @@ export function LedgerView({ ledger }: { ledger: LedgerRef }) {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.pettyTitle}>Perse</Text>
-              <Text style={s.pettySub}>Separate cash in / cash out for this book</Text>
+              <Text style={s.pettySub}>Money set aside, and how it is spent</Text>
             </View>
             <Text style={s.pettyAmount}>{formatMoney(bookPetty.balance, currency)}</Text>
             <Icon name="chevron-right" size={20} color={colors.faint} />
@@ -243,7 +244,7 @@ export function PettyScreen({ route, navigation }: RootScreenProps<'Petty'>) {
       ),
     });
   }, [navigation, info?.name, independent, id]);
-  return <LedgerView ledger={{ kind: 'petty', id }} />;
+  return <PurseView pettyId={id} />;
 }
 
 const s = StyleSheet.create({

@@ -28,6 +28,14 @@ export function BankSetupScreen({ navigation }: RootScreenProps<'BankSetup'>) {
     navigation.replace('Tabs');
   };
 
+  /** Skip: the account starts at 0; the real balance can be added later as a Deposit on the Bank tab. */
+  const skip = async () => {
+    setSaving(true);
+    await setupBank({ name, amount: 0 });
+    await dataChanged();
+    navigation.replace('Tabs');
+  };
+
   return (
     <Screen>
       <View style={s.hero}>
@@ -56,6 +64,8 @@ export function BankSetupScreen({ navigation }: RootScreenProps<'BankSetup'>) {
         {error ? <Text style={{ color: colors.danger, marginBottom: 8 }}>{error}</Text> : null}
         <Button title="Continue" icon="check" onPress={save} loading={saving} />
       </Card>
+      <Button title="Skip for now" kind="ghost" icon="chevron-right" onPress={skip} disabled={saving} />
+      <Text style={s.skipNote}>Starts at 0. Add your balance later with Deposit on the Bank tab.</Text>
       <Button title="Restore from a backup instead" kind="ghost" icon="folder-open" onPress={() => navigation.navigate('Backup')} />
     </Screen>
   );
@@ -73,5 +83,6 @@ const s = StyleSheet.create({
     marginBottom: 14,
   },
   title: { fontSize: 22, fontWeight: '800', color: colors.text },
+  skipNote: { fontSize: 12, color: colors.sub, textAlign: 'center', marginTop: -4, marginBottom: 12 },
   text: { fontSize: 14, color: colors.sub, textAlign: 'center', marginTop: 8, lineHeight: 20 },
 });

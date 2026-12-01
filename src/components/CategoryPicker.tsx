@@ -37,6 +37,8 @@ export function IconPicker({ value, onChange, color }: { value: string; onChange
  * Category chips for a cash in or cash out + "None" + "New" (creates a custom category inline).
  * value === null means "None".
  */
+const PINNED_OUT = ['cat_food', 'cat_transport', 'cat_fuel'];
+
 export function CategoryPicker({
   type,
   value,
@@ -47,11 +49,21 @@ export function CategoryPicker({
   onChange: (id: string | null) => void;
 }) {
   const categories = usePickableCategories(type);
+  const [more, setMore] = useState(false);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('tag');
   const [color] = useState(() => CATEGORY_COLORS[Math.floor(Math.random() * CATEGORY_COLORS.length)]);
   const [error, setError] = useState<string | null>(null);
+
+  // Always shown: Food, Transport, Fuel for cash out (the first three for cash in), plus the picked one.
+  // Everything else is under "More".
+  const pinnedIds = type === 'out' ? PINNED_OUT : categories.slice(0, 3).map(c => c.id);
+  const main = categories.filter(c => pinnedIds.includes(c.id) || c.id === value);
+  const rest = categories.filter(c => !main.includes(c));
+  const chip = (c: (typeof categories)[number]) => (
+    <Chip key={c.id} label={c.name} icon={c.icon} color={c.color} selected={value === c.id} onPress={() => onChange(c.id)} />
+  );
 
   const create = async () => {
     if (!name.trim()) {
@@ -75,18 +87,25 @@ export function CategoryPicker({
     <View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         <Chip label="None" icon="circle-help" selected={value === null} onPress={() => onChange(null)} color={colors.sub} />
-        {categories.map(c => (
+        {main.map(chip)}
+        {rest.length ? (
           <Chip
-            key={c.id}
-            label={c.name}
-            icon={c.icon}
-            color={c.color}
-            selected={value === c.id}
-            onPress={() => onChange(c.id)}
+            label={more ? 'Less' : `More (${rest.length})`}
+            icon={more ? 'chevron-up' : 'chevron-down'}
+            selected={false}
+            onPress={() => setMore(m => !m)}
+            color={colors.sub}
           />
-        ))}
-        <Chip label="New" icon="plus" dashed onPress={() => setAdding(a => !a)} />
+        ) : (
+          <Chip label="New" icon="plus" dashed onPress={() => setAdding(a => !a)} />
+        )}
       </View>
+      {more && rest.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', backgroundColor: colors.bg, borderRadius: 14, padding: 8, marginTop: 2 }}>
+          {rest.map(chip)}
+          <Chip label="New" icon="plus" dashed onPress={() => setAdding(a => !a)} />
+        </View>
+      ) : null}
 
       {adding ? (
         <View style={{ marginTop: 4 }}>

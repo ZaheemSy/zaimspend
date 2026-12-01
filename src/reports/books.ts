@@ -461,8 +461,9 @@ const time = (iso: string) => {
 };
 
 function linkedText(e: Entry): string {
-  if (e.ledgerKind === 'petty' && e.source === 'bank') return 'From main account';
-  if (e.ledgerKind === 'book' && e.linkId) return 'To Perse';
+  if (e.ledgerKind === 'petty' && e.source === 'bank') return e.type === 'in' ? 'From main account' : 'To main account';
+  if (e.ledgerKind === 'petty' && e.source === 'other' && e.type === 'out') return 'Cash removed';
+  if (e.ledgerKind === 'book' && e.linkId) return e.type === 'in' ? 'From Perse' : 'To Perse';
   return '';
 }
 

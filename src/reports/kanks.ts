@@ -132,7 +132,7 @@ export function summaryTable(d: KanksReportData): DocTable {
       r.push(
         cell(moneyOrBlank(x.loaned)),
         cell(moneyOrBlank(x.paid)),
-        cell(x.balance > 0 ? money(x.balance) : x.loaned ? (x.balance < 0 ? `${money(-x.balance)} extra` : 'Settled') : '', {
+        cell(x.balance > 0 ? money(x.balance) : x.loaned ? (x.extra > 0 ? `${money(x.extra)} extra (added to other side)` : 'Settled') : '', {
           bold: x.balance > 0,
           tone: x.balance > 0 ? (side === 'lent' ? 'in' : 'out') : 'muted',
         }),
@@ -148,14 +148,21 @@ export function summaryTable(d: KanksReportData): DocTable {
 }
 
 function paymentDetails(p: KankPaymentView, loans: KankLoanView[], currency: string): string {
+  const moved = SIDE[p.dir === 'lent' ? 'borrowed' : 'lent'].heading;
   const dateOf = (id: string) => {
     const l = loans.find(x => x.id === id);
     return l ? ddmmyyyy(l.at) : '?';
   };
   const parts = p.applied.map(a => `${dateOf(a.loanId)} loan ${money(a.amount)}`);
   const bits = [parts.length ? `Payment for ${parts.join(', ')}` : 'Payment'];
-  if (p.extra > 0) bits.push(`${money(p.extra)} ${currency} extra`);
+  if (p.extra > 0) bits.push(`${money(p.extra)} ${currency} extra, added to "${moved}"`);
   return bits.join(' · ');
+}
+
+/** "Extra: from Received back 300.00 AED on 30/11/2026" */
+function extraDetails(l: KankLoanView, p: KankPersonDetail, currency: string): string {
+  const pay = p[l.dir === 'lent' ? 'borrowed' : 'lent'].payments.find(x => x.id === l.extraOf);
+  return pay ? `Extra added from ${SIDE[pay.dir].back} ${money(pay.amount)} ${currency} on ${ddmmyyyy(pay.at)}` : 'Extra (paid more than was owed)';
 }
 
 /** Part A (account with running balance) and Part B (loans) for one side of one person. */
@@ -170,7 +177,8 @@ export function statementTables(p: KankPersonDetail, side: KankDir, o: KanksRepo
   let given = 0;
   let back = 0;
   for (const it of items) {
-    const delta = it.kind === 'loan' ? it.amount : -it.amount;
+    // The extra part of a payment was added to the other side, so it does not lower this side's balance.
+    const delta = it.kind === 'loan' ? it.amount : -(it.amount - (it as KankPaymentView).extra);
     if (o.to && it.at >= o.to) continue;
     if (o.from && it.at < o.from) {
       brought += delta;
@@ -185,7 +193,9 @@ export function statementTables(p: KankPersonDetail, side: KankDir, o: KanksRepo
     if (isLoan) given += it.amount;
     else back += it.amount;
     const details = isLoan
-      ? ['Loan', it.dueAt ? `due ${ddmmyyyy(it.dueAt)}` : null].filter(Boolean).join(' · ')
+      ? it.extraOf
+        ? extraDetails(it as KankLoanView, p, currency)
+        : ['Loan', it.dueAt ? `due ${ddmmyyyy(it.dueAt)}` : null].filter(Boolean).join(' · ')
       : paymentDetails(it as KankPaymentView, x.loans, currency);
     rows.push([
       cell(++sl, { tone: 'muted' }),
@@ -231,7 +241,7 @@ export function statementTables(p: KankPersonDetail, side: KankDir, o: KanksRepo
       ],
       rows: loans.map((l, i) => [
         cell(i + 1, { tone: 'muted' }),
-        cell(ddmmyyyy(l.at), { sub: l.note ?? undefined }),
+        cell(ddmmyyyy(l.at), { sub: l.extraOf ? 'Extra' : l.note ?? undefined }),
         cell(money(l.amount)),
         cell(moneyOrBlank(l.paid)),
         cell(l.remaining > 0 ? money(l.remaining) : '', { bold: true }),

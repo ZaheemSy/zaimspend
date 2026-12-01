@@ -11,6 +11,7 @@ import {
 } from './database';
 import { uuid } from '../utils/id';
 import { nowISO, startOfDay } from '../utils/date';
+import { formatPlain } from '../utils/money';
 
 // ---------- Types ----------
 
@@ -43,8 +44,14 @@ export interface Entry {
   categoryId: string | null;
   note: string | null;
   at: string;
-  /** Perse-in only: 'bank' = taken from the main account, 'other' = from elsewhere */
-  source: 'bank' | 'other' | null;
+  /**
+   * Perse only. Cash added: 'bank' = taken from the main account, 'other' = from elsewhere.
+   * Cash removed (a Perse cash-out that is not a spend): 'bank' = back to the main account, 'other' = elsewhere.
+   * A spend has no source (null). Money back for a returned spend: 'return' (with returnOf).
+   */
+  source: 'bank' | 'other' | 'return' | null;
+  /** A "Returned" entry (Perse cash in, source 'return'): the spend it gives money back for. */
+  returnOf: string | null;
   /** The row on the other side of a Perse funding (book entry / bank txn / petty entry). */
   linkId: string | null;
   categoryName: string | null;
@@ -67,8 +74,12 @@ export interface Subcategory {
 }
 
 export interface LedgerSummary {
+  /** Cash in; for a Perse only cash added (money back from returns is taken off totalOut instead). */
   totalIn: number;
+  /** Cash out; for a Perse only spends, less what was returned (cash removed is in `removed`). */
   totalOut: number;
+  /** Perse: cash taken back out (Remove cash). Always 0 for a book. */
+  removed: number;
   balance: number;
   count: number;
   outToday: number;
@@ -155,6 +166,7 @@ export const toEntry = (r: any): Entry => ({
   at: r.at,
   source: r.source ?? null,
   linkId: r.link_id ?? null,
+  returnOf: r.return_of ?? null,
   categoryName: r.c_name ?? null,
   categoryIcon: r.c_icon ?? null,
   categoryColor: r.c_color ?? null,
@@ -172,6 +184,9 @@ const toSubcategory = (r: any): Subcategory => ({
   name: r.name,
   sortOrder: Number(r.sort_order ?? 0),
 });
+
+/** SQL: not money back from a return. */
+const NOT_RETURN = "COALESCE(source, '') != 'return'";
 
 const signed = (alias = '') => `COALESCE(SUM(CASE ${alias}type WHEN 'in' THEN ${alias}amount ELSE -${alias}amount END), 0)`;
 
@@ -400,7 +415,10 @@ export async function getPettyWallet(id: string): Promise<PettyWallet | null> {
 
 export interface PrivatePetty extends PettyWallet {
   totalIn: number;
+  /** Spends only. */
   totalOut: number;
+  /** Cash removed (not spent). */
+  removed: number;
   balance: number;
   count: number;
   /** When money was last added to it (any entry); its creation if none. */
@@ -411,8 +429,11 @@ export interface PrivatePetty extends PettyWallet {
 export async function listPrivatePetties(): Promise<PrivatePetty[]> {
   const rows = await query(
     `SELECT p.id, p.name,
-       (SELECT COALESCE(SUM(amount), 0) FROM entries WHERE ledger_kind = 'petty' AND ledger_id = p.id AND type = 'in') AS t_in,
-       (SELECT COALESCE(SUM(amount), 0) FROM entries WHERE ledger_kind = 'petty' AND ledger_id = p.id AND type = 'out') AS t_out,
+       (SELECT COALESCE(SUM(amount), 0) FROM entries WHERE ledger_kind = 'petty' AND ledger_id = p.id AND type = 'in' AND ${NOT_RETURN}) AS t_in,
+       (SELECT COALESCE(SUM(CASE type WHEN 'out' THEN amount ELSE -amount END), 0) FROM entries
+         WHERE ledger_kind = 'petty' AND ledger_id = p.id
+           AND ((type = 'out' AND source IS NULL) OR (type = 'in' AND source = 'return'))) AS t_out,
+       (SELECT COALESCE(SUM(amount), 0) FROM entries WHERE ledger_kind = 'petty' AND ledger_id = p.id AND type = 'out' AND source IS NOT NULL) AS t_removed,
        (SELECT COUNT(*) FROM entries WHERE ledger_kind = 'petty' AND ledger_id = p.id) AS cnt,
        COALESCE((SELECT MAX(created_at) FROM entries WHERE ledger_kind = 'petty' AND ledger_id = p.id), p.created_at) AS last_at
      FROM petty_wallets p WHERE p.book_id IS NULL ORDER BY p.created_at`,
@@ -424,7 +445,8 @@ export async function listPrivatePetties(): Promise<PrivatePetty[]> {
     bookName: null,
     totalIn: Number(r.t_in),
     totalOut: Number(r.t_out),
-    balance: Number(r.t_in) - Number(r.t_out),
+    removed: Number(r.t_removed),
+    balance: Number(r.t_in) - Number(r.t_out) - Number(r.t_removed),
     count: Number(r.cnt),
     lastAt: r.last_at,
   }));
@@ -506,16 +528,25 @@ export async function getLedgerSummary(ref: LedgerRef): Promise<LedgerSummary> {
   const todayStart = startOfDay().toISOString();
   const r = await one(
     `SELECT
-       COALESCE(SUM(CASE WHEN type = 'in' THEN amount END), 0) AS t_in,
-       COALESCE(SUM(CASE WHEN type = 'out' THEN amount END), 0) AS t_out,
-       COALESCE(SUM(CASE WHEN type = 'out' AND at >= ? THEN amount END), 0) AS today,
+       COALESCE(SUM(CASE WHEN type = 'in' AND ${NOT_RETURN} THEN amount END), 0) AS t_in,
+       COALESCE(SUM(CASE WHEN type = 'out' AND source IS NULL THEN amount WHEN type = 'in' AND source = 'return' THEN -amount END), 0) AS t_out,
+       COALESCE(SUM(CASE WHEN type = 'out' AND source IS NOT NULL THEN amount END), 0) AS t_removed,
+       COALESCE(SUM(CASE WHEN type = 'out' AND source IS NULL AND at >= ? THEN amount END), 0) AS today,
        COUNT(*) AS cnt
      FROM entries WHERE ledger_kind = ? AND ledger_id = ?`,
     [todayStart, ref.kind, ref.id],
   );
   const totalIn = Number(r.t_in ?? 0);
   const totalOut = Number(r.t_out ?? 0);
-  return { totalIn, totalOut, balance: totalIn - totalOut, count: Number(r.cnt ?? 0), outToday: Number(r.today ?? 0) };
+  const removed = Number(r.t_removed ?? 0);
+  return {
+    totalIn,
+    totalOut,
+    removed,
+    balance: totalIn - totalOut - removed,
+    count: Number(r.cnt ?? 0),
+    outToday: Number(r.today ?? 0),
+  };
 }
 
 /** Which ledger the widget / quick add uses. Falls back to the first one available, null if there is none. */
@@ -675,8 +706,34 @@ export interface NewEntry extends LedgerRef {
   firmId?: string | null;
   note?: string;
   at?: string;
-  /** Perse-in only: true = the money was taken from the main account. */
+  /**
+   * Perse only. Cash added: true = taken from the main account.
+   * On a Perse cash-out it makes it "Remove cash" (not a spend): true = back to the main account.
+   */
   fromMain?: boolean;
+}
+
+// ---------- Perse: never below 0 ----------
+
+async function perseBalance(tx: Executor, pettyId: string): Promise<number> {
+  const r = await tx.execute(
+    `SELECT COALESCE(SUM(CASE type WHEN 'in' THEN amount ELSE -amount END), 0) AS bal
+     FROM entries WHERE ledger_kind = 'petty' AND ledger_id = ?`,
+    [pettyId],
+  );
+  return Number(r.rows?.[0]?.bal ?? 0);
+}
+
+/**
+ * A change that takes `-delta` out of a Perse must leave it at 0 or more.
+ * (Changes that add money, or don't change the balance, are always fine, even for old data already below 0.)
+ */
+async function guardPerse(tx: Executor, pettyId: string, delta: number, what: 'spend' | 'added') {
+  if (delta >= 0) return;
+  const bal = await perseBalance(tx, pettyId);
+  if (bal + delta >= 0) return;
+  if (what === 'spend') throw new Error(bal > 0 ? `Only ${formatPlain(bal)} left in this Perse` : 'Nothing left in this Perse');
+  throw new Error(`Can't: this Perse would go below 0 (only ${formatPlain(Math.max(0, bal))} left)`);
 }
 
 /**
@@ -690,29 +747,33 @@ export async function addEntry(input: NewEntry): Promise<string> {
   const at = input.at ?? now;
   const id = uuid();
   const note = input.note?.trim() || null;
-  const isFunding = input.kind === 'petty' && input.type === 'in' && !!input.fromMain;
+  const isPetty = input.kind === 'petty';
+  const isRemoval = isPetty && input.type === 'out' && input.fromMain !== undefined;
+  const isFunding = isPetty && !!input.fromMain; // money moves between the Perse and the main account / book
+  const back = input.type === 'out'; // Remove cash back to the main account: the other side is a cash in
   const wallet = isFunding ? await getPettyWallet(input.id) : null;
   if (isFunding && !wallet) throw new Error('Perse not found');
 
   await transaction(async tx => {
+    if (input.kind === 'petty' && input.type === 'out') await guardPerse(tx, input.id, -input.amount, 'spend');
     let linkId: string | null = null;
     if (isFunding && wallet) {
       linkId = uuid();
       if (wallet.bookId) {
         await tx.execute(
           `INSERT INTO entries (id, ledger_kind, ledger_id, type, amount, category_id, note, at, source, link_id, created_at, updated_at)
-           VALUES (?, 'book', ?, 'out', ?, ?, ?, ?, NULL, ?, ?, ?)`,
-          [linkId, wallet.bookId, input.amount, PETTY_CATEGORY_ID, note, at, id, now, now],
+           VALUES (?, 'book', ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+          [linkId, wallet.bookId, back ? 'in' : 'out', input.amount, PETTY_CATEGORY_ID, note, at, id, now, now],
         );
       } else {
         await tx.execute(
           `INSERT INTO bank_txns (id, account_id, type, kind, amount, note, at, link_id, created_at)
-           VALUES (?, ?, 'out', 'petty', ?, ?, ?, ?, ?)`,
-          [linkId, MAIN_BANK_ID, input.amount, note ?? `To ${wallet.name}`, at, id, now],
+           VALUES (?, ?, ?, 'petty', ?, ?, ?, ?, ?)`,
+          [linkId, MAIN_BANK_ID, back ? 'in' : 'out', input.amount, note ?? `${back ? 'From' : 'To'} ${wallet.name}`, at, id, now],
         );
       }
     }
-    const source = input.kind === 'petty' && input.type === 'in' ? (isFunding ? 'bank' : 'other') : null;
+    const source = (isPetty && input.type === 'in') || isRemoval ? (isFunding ? 'bank' : 'other') : null;
     await tx.execute(
       `INSERT INTO entries (id, ledger_kind, ledger_id, type, amount, category_id, subcategory_id, person_id, firm_id,
                             note, at, source, link_id, created_at, updated_at)
@@ -760,6 +821,25 @@ export async function updateEntry(
   if (!e) return;
   const now = nowISO();
   await transaction(async tx => {
+    // Returns: a spend can't be made smaller than what was returned; a return can't be more than its spend.
+    if (patch.amount !== undefined && e.ledgerKind === 'petty') {
+      if (e.type === 'out' && !e.source) {
+        const back = await returnedTotal(tx, e.id);
+        if (patch.amount < back) throw new Error(`${formatPlain(back)} of this was already returned`);
+      } else if (e.returnOf) {
+        await checkReturn(tx, e.returnOf, patch.amount, e.id);
+      }
+    }
+    // Perse can't go below 0: a bigger spend, or less money added (also through a book's "Perse" line).
+    if (patch.amount !== undefined) {
+      const diff = patch.amount - e.amount;
+      if (e.ledgerKind === 'petty') await guardPerse(tx, e.ledgerId, e.type === 'out' ? -diff : diff, e.type === 'out' ? 'spend' : 'added');
+      else if (e.linkId) {
+        const r = await tx.execute("SELECT ledger_id, type FROM entries WHERE id = ? AND ledger_kind = 'petty'", [e.linkId]);
+        const p = r.rows?.[0];
+        if (p) await guardPerse(tx, p.ledger_id, p.type === 'in' ? diff : -diff, p.type === 'in' ? 'added' : 'spend');
+      }
+    }
     const sets: string[] = ['updated_at = ?'];
     const params: any[] = [now];
     if (patch.amount !== undefined) {
@@ -785,6 +865,15 @@ export async function updateEntry(
     params.push(id);
     await tx.execute(`UPDATE entries SET ${sets.join(', ')} WHERE id = ?`, params);
 
+    // A return keeps the category of its spend (so the category totals come down by what was returned).
+    if (patch.categoryId !== undefined && e.ledgerKind === 'petty' && e.type === 'out') {
+      await tx.execute('UPDATE entries SET category_id = ?, subcategory_id = ? WHERE return_of = ?', [
+        patch.categoryId,
+        patch.categoryId ? patch.subcategoryId ?? null : null,
+        id,
+      ]);
+    }
+
     if (e.linkId && patch.amount !== undefined) {
       await tx.execute('UPDATE entries SET amount = ?, updated_at = ? WHERE id = ?', [patch.amount, now, e.linkId]);
       await tx.execute('UPDATE bank_txns SET amount = ? WHERE id = ?', [patch.amount, e.linkId]);
@@ -792,16 +881,104 @@ export async function updateEntry(
   });
 }
 
-/** Deleting either side of a Perse funding deletes both. */
+/** Deleting either side of a Perse funding deletes both. Money added to a Perse can't be deleted if the Perse would go below 0. */
 export async function deleteEntry(id: string): Promise<void> {
   const e = await getEntry(id);
   await transaction(async tx => {
+    if (e?.ledgerKind === 'petty' && e.type === 'in') await guardPerse(tx, e.ledgerId, -e.amount, 'added');
+    if (e?.ledgerKind === 'petty' && e.type === 'out') await tx.execute('DELETE FROM entries WHERE return_of = ?', [id]);
+    else if (e?.ledgerKind === 'book' && e.linkId) {
+      const r = await tx.execute(
+        "SELECT ledger_id, amount FROM entries WHERE id = ? AND ledger_kind = 'petty' AND type = 'in'",
+        [e.linkId],
+      );
+      if (r.rows?.[0]) await guardPerse(tx, r.rows[0].ledger_id, -Number(r.rows[0].amount), 'added');
+    }
     if (e?.linkId) {
       await tx.execute('DELETE FROM entries WHERE id = ?', [e.linkId]);
       await tx.execute('DELETE FROM bank_txns WHERE id = ?', [e.linkId]);
     }
     await tx.execute('DELETE FROM entries WHERE id = ?', [id]);
   });
+}
+
+// ---------- Returns (Perse) ----------
+//
+// "Returned": something bought from a Perse was given back. The spend stays; a Perse cash in with
+// source 'return' and return_of = the spend puts the money back. It has the spend's category, and
+// Perse totals count it as less spent (not as cash added).
+
+async function returnedTotal(tx: Executor, spendId: string, excludeId?: string): Promise<number> {
+  const r = await tx.execute('SELECT COALESCE(SUM(amount), 0) AS t FROM entries WHERE return_of = ? AND id != ?', [
+    spendId,
+    excludeId ?? '',
+  ]);
+  return Number(r.rows?.[0]?.t ?? 0);
+}
+
+/** Throws when returning `amount` would give back more than the spend. */
+async function checkReturn(tx: Executor, spendId: string, amount: number, excludeId?: string) {
+  const r = await tx.execute(
+    "SELECT amount FROM entries WHERE id = ? AND ledger_kind = 'petty' AND type = 'out' AND source IS NULL",
+    [spendId],
+  );
+  if (!r.rows?.[0]) throw new Error('Only a Perse spend can be returned');
+  const open = Number(r.rows[0].amount) - (await returnedTotal(tx, spendId, excludeId));
+  if (amount > open) {
+    throw new Error(open > 0 ? `Only ${formatPlain(open)} of this spend can still be returned` : 'This spend was already fully returned');
+  }
+}
+
+/** Records money back for a returned Perse spend. */
+export async function addReturn(input: { spendId: string; amount: number; at?: string; note?: string }): Promise<string> {
+  const spend = await getEntry(input.spendId);
+  if (!spend || spend.ledgerKind !== 'petty' || spend.type !== 'out' || spend.source) {
+    throw new Error('Only a Perse spend can be returned');
+  }
+  if (!(input.amount > 0)) throw new Error('Enter an amount');
+  const id = uuid();
+  const now = nowISO();
+  await transaction(async tx => {
+    await checkReturn(tx, spend.id, input.amount);
+    await tx.execute(
+      `INSERT INTO entries (id, ledger_kind, ledger_id, type, amount, category_id, subcategory_id, person_id, firm_id,
+                            note, at, source, link_id, return_of, created_at, updated_at)
+       VALUES (?, 'petty', ?, 'in', ?, ?, ?, ?, ?, ?, ?, 'return', NULL, ?, ?, ?)`,
+      [
+        id,
+        spend.ledgerId,
+        input.amount,
+        spend.categoryId,
+        spend.subcategoryId,
+        spend.personId,
+        spend.firmId,
+        input.note?.trim() || null,
+        input.at ?? now,
+        spend.id,
+        now,
+        now,
+      ],
+    );
+  });
+  return id;
+}
+
+/** Returns of one spend, oldest first. */
+export async function listReturns(spendId: string): Promise<Entry[]> {
+  const rows = await query(`${ENTRY_SELECT} WHERE e.return_of = ? ORDER BY e.at`, [spendId]);
+  return rows.map(toEntry);
+}
+
+/** How much was returned for each spend of a Perse (spend id -> total). */
+export async function returnedBySpend(pettyId: string): Promise<Record<string, number>> {
+  const rows = await query(
+    `SELECT return_of AS sid, SUM(amount) AS t FROM entries
+     WHERE ledger_kind = 'petty' AND ledger_id = ? AND source = 'return' GROUP BY return_of`,
+    [pettyId],
+  );
+  const out: Record<string, number> = {};
+  for (const r of rows) out[r.sid] = Number(r.t);
+  return out;
 }
 
 export interface EntryFilter {
@@ -818,6 +995,8 @@ export async function listEntries(ref: LedgerRef, f: EntryFilter = {}): Promise<
   if (f.type) {
     where.push('e.type = ?');
     params.push(f.type);
+    // In a Perse, "cash out" means spends and "cash in" means cash added (not cash removed / money back)
+    if (ref.kind === 'petty') where.push(f.type === 'out' ? 'e.source IS NULL' : "COALESCE(e.source, '') != 'return'");
   }
   if (f.from) {
     where.push('e.at >= ?');
@@ -835,20 +1014,31 @@ export async function listEntries(ref: LedgerRef, f: EntryFilter = {}): Promise<
 }
 
 export async function categoryBreakdown(ref: LedgerRef, type: EntryType, from?: string): Promise<BreakdownRow[]> {
-  const where: string[] = ['e.ledger_kind = ?', 'e.ledger_id = ?', 'e.type = ?'];
-  const params: any[] = [ref.kind, ref.id, type];
+  const where: string[] = ['e.ledger_kind = ?', 'e.ledger_id = ?'];
+  const params: any[] = [ref.kind, ref.id];
+  if (ref.kind === 'petty' && type === 'out') {
+    // Perse spending: spends (not cash removed), less what was returned
+    where.push("((e.type = 'out' AND e.source IS NULL) OR (e.type = 'in' AND e.source = 'return'))");
+  } else if (ref.kind === 'petty') {
+    where.push("e.type = 'in'", "COALESCE(e.source, '') != 'return'");
+  } else {
+    where.push('e.type = ?');
+    params.push(type);
+  }
   if (from) {
     where.push('e.at >= ?');
     params.push(from);
   }
   const rows = await query(
     `SELECT e.category_id AS cid, c.name AS name, c.icon AS icon, c.color AS color,
-            SUM(e.amount) AS total, COUNT(*) AS cnt
+            SUM(CASE WHEN e.type = ? THEN e.amount ELSE -e.amount END) AS total,
+            SUM(CASE WHEN e.type = ? THEN 1 ELSE 0 END) AS cnt
      FROM entries e LEFT JOIN categories c ON c.id = e.category_id
      WHERE ${where.join(' AND ')}
      GROUP BY e.category_id
+     HAVING total != 0
      ORDER BY total DESC`,
-    params,
+    [type, type, ...params],
   );
   return rows.map(r => ({
     categoryId: r.cid ?? null,
@@ -886,8 +1076,8 @@ const COLUMNS = {
   books: ['id', 'name', 'account_id', 'archived', 'created_at'],
   petty_wallets: ['id', 'book_id', 'name', 'created_at'],
   bank_txns: ['id', 'account_id', 'type', 'kind', 'amount', 'note', 'at', 'link_id', 'created_at'],
-  kank_people: ['id', 'name', 'phone', 'note', 'created_at'],
-  kank_txns: ['id', 'person_id', 'kind', 'dir', 'amount', 'note', 'at', 'due_at', 'created_at', 'updated_at'],
+  kank_people: ['id', 'name', 'phone', 'note', 'created_at', 'in_kanks'],
+  kank_txns: ['id', 'person_id', 'kind', 'dir', 'amount', 'note', 'at', 'due_at', 'created_at', 'updated_at', 'extra_of'],
   kank_allocs: ['id', 'payment_id', 'loan_id', 'amount'],
   subcategories: ['id', 'category_id', 'name', 'sort_order', 'created_at'],
   firms: ['id', 'name', 'phone', 'note', 'created_at'],
@@ -907,6 +1097,7 @@ const COLUMNS = {
     'link_id',
     'created_at',
     'updated_at',
+    'return_of',
   ],
 } as const;
 

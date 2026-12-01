@@ -32,6 +32,7 @@ export type RootStackParamList = {
   Report: { ledger?: LedgerRef; firmId?: string; personId?: string } | undefined;
   KanksReport: { personId?: string } | undefined;
   KankPerson: { id: string };
+  KankExtras: { personId: string };
   KankPersonForm: { id?: string } | undefined;
   /** New loan / payment (person optional for a loan; loanId pre-links a payment), or edit by id. */
   KankTxn: { kind: KankKind; dir: KankDir; personId?: string; loanId?: string } | { id: string };

@@ -8,6 +8,7 @@ import { Button, Card, Empty, matches, Screen, SearchBar, SectionTitle } from '.
 import { Icon } from '../components/Icon';
 import { colors, radius, shadow } from '../theme';
 import { formatMoney } from '../utils/money';
+import { AddCashModal } from './PurseScreen';
 import type { RootStackParamList } from '../navigation/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -19,6 +20,7 @@ export function PettyListScreen() {
   const list = useLiveQuery(() => listPrivatePetties());
   const total = (list ?? []).reduce((a, p) => a + p.balance, 0);
   const [q, setQ] = useState('');
+  const [addTo, setAddTo] = useState<string | null>(null);
   const shown = (list ?? []).filter(p => matches(p.name, q));
 
   return (
@@ -34,7 +36,7 @@ export function PettyListScreen() {
         </Text>
       </View>
 
-      <Button title="Add cash to Perse" icon="plus" onPress={() => nav.navigate('PettyForm')} />
+      <Button title="New Perse" icon="plus" onPress={() => nav.navigate('PettyForm')} />
 
       <SectionTitle>Perse</SectionTitle>
       {list && list.length > 1 ? <SearchBar value={q} onChange={setQ} placeholder="Search Perse" /> : null}
@@ -48,18 +50,35 @@ export function PettyListScreen() {
           <Empty
             icon="wallet"
             title="No Perse yet"
-            text="Add as many as you need, for example Driver, Office, Travel. Each has its own cash in and cash out."
+            text="Add as many as you need, for example My Perse, Wife, Driver. Add cash to each one and track how it is spent."
           />
         </Card>
       ) : null}
       {shown.map(p => (
-        <PettyCard key={p.id} p={p} currency={currency} onPress={() => nav.navigate('Petty', { id: p.id })} />
+        <PettyCard
+          key={p.id}
+          p={p}
+          currency={currency}
+          onPress={() => nav.navigate('Petty', { id: p.id })}
+          onAddCash={() => setAddTo(p.id)}
+        />
       ))}
+      <AddCashModal pettyId={addTo} onClose={() => setAddTo(null)} />
     </Screen>
   );
 }
 
-export function PettyCard({ p, currency, onPress }: { p: PrivatePetty; currency: string; onPress: () => void }) {
+export function PettyCard({
+  p,
+  currency,
+  onPress,
+  onAddCash,
+}: {
+  p: PrivatePetty;
+  currency: string;
+  onPress: () => void;
+  onAddCash?: () => void;
+}) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.card, pressed && { opacity: 0.8 }]}>
       <View style={s.top}>
@@ -78,8 +97,19 @@ export function PettyCard({ p, currency, onPress }: { p: PrivatePetty; currency:
         <Icon name="chevron-right" size={20} color={colors.faint} />
       </View>
       <View style={s.stats}>
-        <Text style={[s.stat, { color: colors.cashIn }]}>In {formatMoney(p.totalIn, currency)}</Text>
-        <Text style={[s.stat, { color: colors.cashOut }]}>Out {formatMoney(p.totalOut, currency)}</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={[s.stat, { color: colors.cashIn }]}>Added {formatMoney(p.totalIn, currency)}</Text>
+          <Text style={[s.stat, { color: colors.cashOut, marginTop: 2 }]}>Spent {formatMoney(p.totalOut, currency)}</Text>
+          {p.removed > 0 ? (
+            <Text style={[s.stat, { color: colors.bank, marginTop: 2 }]}>Removed {formatMoney(p.removed, currency)}</Text>
+          ) : null}
+        </View>
+        {onAddCash ? (
+          <Pressable onPress={onAddCash} hitSlop={6} style={({ pressed }) => [s.addCash, pressed && { opacity: 0.7 }]}>
+            <Icon name="plus" size={15} color={colors.cashIn} />
+            <Text style={s.addCashText}>Add cash</Text>
+          </Pressable>
+        ) : null}
       </View>
     </Pressable>
   );
@@ -112,10 +142,20 @@ const s = StyleSheet.create({
   balance: { fontSize: 16, fontWeight: '800', color: colors.text, marginRight: 4 },
   stats: {
     flexDirection: 'row',
+    alignItems: 'center',
     marginTop: 10,
     paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
-  stat: { flex: 1, fontSize: 13, fontWeight: '700' },
+  stat: { fontSize: 13, fontWeight: '700' },
+  addCash: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.cashInSoft,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  addCashText: { color: colors.cashIn, fontWeight: '800', fontSize: 13, marginLeft: 4 },
 });

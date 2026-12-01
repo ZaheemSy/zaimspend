@@ -51,7 +51,7 @@ test('bank, books and Perse stay consistent', async () => {
   expect((await repo.getLedgerSummary(pettyRef)).balance).toBe(AED(5000));
 
   // Perse spending does not touch the bank or the book
-  await repo.addEntry({ ...pettyRef, type: 'out', amount: AED(1200), categoryId: 'cat_food' });
+  const spend = await repo.addEntry({ ...pettyRef, type: 'out', amount: AED(1200), categoryId: 'cat_food' });
   expect((await repo.getLedgerSummary(pettyRef)).balance).toBe(AED(3800));
   expect((await repo.getBank()).balance).toBe(AED(1012000));
 
@@ -79,8 +79,11 @@ test('bank, books and Perse stay consistent', async () => {
   await repo.deleteEntry(privId);
   expect((await repo.getBank()).balance).toBe(AED(1011000));
 
-  // Deleting the book line removes the Perse-in too
+  // Deleting the book line removes the Perse-in too (not while that would take the Perse below 0)
   const line = (await repo.listEntries({ kind: 'book', id: shop }, { categoryId: 'cat_petty' }))[0];
+  await expect(repo.deleteEntry(line.id)).rejects.toThrow('below 0');
+  await expect(repo.updateEntry(line.id, { amount: AED(100) })).rejects.toThrow('below 0');
+  await repo.deleteEntry(spend);
   await repo.deleteEntry(line.id);
   expect(await repo.getEntry(pid)).toBeNull();
   expect((await repo.getBank()).balance).toBe(AED(1017000));
@@ -124,4 +127,95 @@ test('any number of independent Perse wallets', async () => {
   await repo.deletePrivatePetty(PRIVATE_PETTY_ID);
   await repo.deletePrivatePetty(office);
   expect(await repo.getQuickLedger()).toBeNull();
+});
+
+test('a Perse never goes below 0', async () => {
+  const w = await repo.createPrivatePetty('Wife');
+  const ref = { kind: 'petty' as const, id: w };
+  await expect(repo.addEntry({ ...ref, type: 'out', amount: AED(1), categoryId: null })).rejects.toThrow('Nothing left');
+  const a = await repo.addEntry({ ...ref, type: 'in', amount: AED(500), categoryId: null, fromMain: false });
+  await repo.addEntry({ ...ref, type: 'in', amount: AED(300), categoryId: null, fromMain: false });
+  const s1 = await repo.addEntry({ ...ref, type: 'out', amount: AED(600), categoryId: 'cat_food' });
+  await expect(repo.addEntry({ ...ref, type: 'out', amount: AED(201), categoryId: null })).rejects.toThrow('Only 200.00 left');
+
+  // Edits: a bigger spend, or less money added, can't take it below 0
+  await expect(repo.updateEntry(s1, { amount: AED(801) })).rejects.toThrow('Only 200.00 left');
+  await repo.updateEntry(s1, { amount: AED(800) });
+  await expect(repo.updateEntry(a, { amount: AED(499) })).rejects.toThrow('below 0');
+  await expect(repo.deleteEntry(a)).rejects.toThrow('below 0');
+  await repo.updateEntry(s1, { amount: AED(100) });
+  await repo.deleteEntry(a);
+  expect((await repo.getLedgerSummary(ref)).balance).toBe(AED(200));
+  // Deleting a spend never deletes anything else
+  await repo.deleteEntry(s1);
+  expect((await repo.getLedgerSummary(ref)).balance).toBe(AED(300));
+});
+
+test('Remove cash: back to the main account or elsewhere, not counted as spending', async () => {
+  const w = await repo.createPrivatePetty('Remove');
+  const ref = { kind: 'petty' as const, id: w };
+  const bank0 = (await repo.getBank()).balance;
+  await repo.addEntry({ ...ref, type: 'in', amount: AED(500), categoryId: null, fromMain: true });
+  await repo.addEntry({ ...ref, type: 'out', amount: AED(100), categoryId: 'cat_food' });
+  const back = await repo.addEntry({ ...ref, type: 'out', amount: AED(150), categoryId: null, fromMain: true });
+  await repo.addEntry({ ...ref, type: 'out', amount: AED(50), categoryId: null, fromMain: false });
+  await expect(repo.addEntry({ ...ref, type: 'out', amount: AED(201), categoryId: null, fromMain: false })).rejects.toThrow(
+    'Only 200.00 left',
+  );
+
+  expect(await repo.getLedgerSummary(ref)).toMatchObject({ totalIn: AED(500), totalOut: AED(100), removed: AED(200), balance: AED(200) });
+  expect((await repo.getBank()).balance).toBe(bank0 - AED(500) + AED(150));
+  expect((await repo.categoryBreakdown(ref, 'out')).map(r => r.total)).toEqual([AED(100)]);
+  const p = (await repo.listPrivatePetties()).find(x => x.id === w)!;
+  expect([p.totalOut, p.removed, p.balance]).toEqual([AED(100), AED(200), AED(200)]);
+
+  // Editing / deleting the removal is mirrored in the bank
+  await repo.updateEntry(back, { amount: AED(100) });
+  expect((await repo.getBank()).balance).toBe(bank0 - AED(500) + AED(100));
+  await repo.deleteEntry(back);
+  expect((await repo.getBank()).balance).toBe(bank0 - AED(500));
+  expect((await repo.getLedgerSummary(ref)).balance).toBe(AED(350));
+});
+
+test('Returned: money goes back to the Perse, the spend stays, totals and categories come down', async () => {
+  const w = await repo.createPrivatePetty('Returns');
+  const ref = { kind: 'petty' as const, id: w };
+  await repo.addEntry({ ...ref, type: 'in', amount: AED(850), categoryId: null, fromMain: false });
+  const food = await repo.addEntry({ ...ref, type: 'out', amount: AED(100), categoryId: 'cat_food', note: 'abc' });
+  await repo.addEntry({ ...ref, type: 'out', amount: AED(500), categoryId: 'cat_food' });
+
+  const r1 = await repo.addReturn({ spendId: food, amount: AED(40) });
+  await expect(repo.addReturn({ spendId: food, amount: AED(61) })).rejects.toThrow('Only 60.00');
+  const r2 = await repo.addReturn({ spendId: food, amount: AED(60) });
+  await expect(repo.addReturn({ spendId: food, amount: AED(1) })).rejects.toThrow('already fully returned');
+
+  expect(await repo.getLedgerSummary(ref)).toMatchObject({ totalIn: AED(850), totalOut: AED(500), removed: 0, balance: AED(350) });
+  expect((await repo.categoryBreakdown(ref, 'out')).map(r => [r.name, r.total, r.count])).toEqual([['Food', AED(500), 2]]);
+  expect(await repo.returnedBySpend(w)).toEqual({ [food]: AED(100) });
+  expect((await repo.listEntries(ref, { type: 'in' })).length).toBe(1); // money added: not the returns
+  const card = (await repo.listPrivatePetties()).find(p => p.id === w)!;
+  expect([card.totalIn, card.totalOut, card.balance]).toEqual([AED(850), AED(500), AED(350)]);
+
+  // Rules on edits
+  await expect(repo.updateEntry(food, { amount: AED(99) })).rejects.toThrow('100.00 of this was already returned');
+  await expect(repo.updateEntry(r1, { amount: AED(41) })).rejects.toThrow('Only 40.00');
+  await repo.updateEntry(r1, { amount: AED(30) });
+  await repo.updateEntry(food, { categoryId: 'cat_shopping' });
+  expect((await repo.listReturns(food)).map(e => [e.categoryId, e.amount])).toEqual([
+    ['cat_shopping', AED(30)],
+    ['cat_shopping', AED(60)],
+  ]);
+
+  // Deleting a return takes the money back out; deleting the spend deletes its returns
+  await repo.deleteEntry(r2);
+  expect((await repo.getLedgerSummary(ref)).balance).toBe(AED(280));
+  await repo.deleteEntry(food);
+  expect(await repo.listReturns(food)).toEqual([]);
+  expect((await repo.getLedgerSummary(ref)).balance).toBe(AED(350));
+
+  // Backup keeps the link
+  const again = await repo.addEntry({ ...ref, type: 'out', amount: AED(50), categoryId: null });
+  await repo.addReturn({ spendId: again, amount: AED(50) });
+  await repo.replaceAll(await repo.exportAll());
+  expect(await repo.returnedBySpend(w)).toEqual({ [again]: AED(50) });
 });

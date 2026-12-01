@@ -9,7 +9,7 @@ export interface Executor {
 
 type Db = ReturnType<typeof open>;
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 8;
 export const DB_NAME = 'zaimspend.sqlite';
 
 /** The single bank account (for now). Books post their cash in / cash out to it. */
@@ -315,6 +315,33 @@ async function migrate() {
       await addColumnIfMissing(tx, 'entries', 'firm_id', 'TEXT');
       await tx.execute('CREATE INDEX IF NOT EXISTS idx_entries_person ON entries(person_id)');
       await tx.execute('CREATE INDEX IF NOT EXISTS idx_entries_firm ON entries(firm_id)');
+    });
+  }
+  if (current < 5) {
+    // v5: kank_people.in_kanks = 1 when the person was added from Kanks (shown there even before any loan).
+    await transaction(async tx => {
+      await addColumnIfMissing(tx, 'kank_people', 'in_kanks', 'INTEGER');
+    });
+  }
+  if (current < 6) {
+    // v6: kank_txns.extra_of = the payment this "Extra" loan comes from (paid more than was owed on the other side).
+    // The Extra rows themselves are made by syncAllKankExtras() (db/kanks.ts), run at app start.
+    await transaction(async tx => {
+      await addColumnIfMissing(tx, 'kank_txns', 'extra_of', 'TEXT');
+    });
+  }
+  if (current < 7) {
+    // v7: entries.purse_money_id, from a short-lived "purse money" design (each Perse cash-in tracked on its own).
+    // No longer used or backed up; the column is left in place so phones that already have it match new installs.
+    await transaction(async tx => {
+      await addColumnIfMissing(tx, 'entries', 'purse_money_id', 'TEXT');
+    });
+  }
+  if (current < 8) {
+    // v8: entries.return_of = the Perse spend a "Returned" entry gives money back for (source 'return').
+    await transaction(async tx => {
+      await addColumnIfMissing(tx, 'entries', 'return_of', 'TEXT');
+      await tx.execute('CREATE INDEX IF NOT EXISTS idx_entries_return_of ON entries(return_of)');
     });
   }
   if (current < SCHEMA_VERSION) {

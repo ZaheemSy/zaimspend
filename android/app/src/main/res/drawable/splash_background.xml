@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shown while the app starts (and on Android 12+ after the system splash, until the first screen draws). -->
+<!-- Shown while the app starts: "Zaimspend" wordmark in the middle, website at the bottom (design/make_splash.py). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/zaim_splash_bg" />
     <item>
         <bitmap android:gravity="center" android:src="@drawable/splash_icon" />
+    </item>
+    <item android:bottom="24dp">
+        <bitmap android:gravity="bottom|center_horizontal" android:src="@drawable/splash_url" />
     </item>
 </layer-list>

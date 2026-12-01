@@ -13,21 +13,30 @@ export function EntryRow({
   currency,
   onPress,
   context,
+  returned,
 }: {
   e: Entry;
   currency: string;
   onPress?: () => void;
   /** Extra label, e.g. the book name on the home screen */
   context?: string;
+  /** Perse spend: how much of it was returned. */
+  returned?: number;
 }) {
   const isIn = e.type === 'in';
   const accent = e.categoryColor ?? (isIn ? colors.cashIn : '#B0B7C0');
-  const fallbackTitle = isIn ? 'Cash in' : 'Cash out';
+  const isPetty = e.ledgerKind === 'petty';
+  const isRemoved = isPetty && !isIn && !!e.source;
+  const fallbackTitle = isIn ? (isPetty ? 'Cash added' : 'Cash in') : isRemoved ? 'Cash removed' : isPetty ? 'Spend' : 'Cash out';
   const tag =
-    e.ledgerKind === 'petty' && e.source === 'bank'
-      ? 'From main account'
+    isPetty && e.source === 'bank'
+      ? isIn
+        ? 'From bank'
+        : 'To bank'
       : e.ledgerKind === 'book' && e.linkId
-      ? 'To Perse'
+      ? isIn
+        ? 'From Perse'
+        : 'To Perse'
       : null;
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
@@ -46,7 +55,15 @@ export function EntryRow({
               <Text style={s.tagText}>{tag}</Text>
             </View>
           ) : null}
-          <Text style={s.sub} numberOfLines={2}>
+          {e.source === 'return' || returned ? (
+            <View style={[s.tag, { backgroundColor: colors.cashInSoft }]}>
+              <Icon name="rotate-ccw" size={11} color={colors.cashIn} />
+              <Text style={[s.tagText, { color: colors.cashIn }]}>
+                {returned ? `Returned ${formatMoney(returned, currency)}` : 'Returned'}
+              </Text>
+            </View>
+          ) : null}
+          <Text style={s.sub} numberOfLines={1}>
             {context ? `${context}  ·  ` : ''}
             {[e.firmName, e.personName].filter(Boolean).map(n => `${n}  ·  `).join('')}
             {formatDayTime(e.at)}

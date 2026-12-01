@@ -1,68 +1,44 @@
-"""Splash image from design/splash-source.png (its checkerboard 'transparency' is painted in, so it is removed here).
-Usage: python3 design/make_splash.py design/splash-source.png android/app/src/main/res src/assets/splash.png [preview.png]"""
+"""Splash images: the "Zaimspend" wordmark (src/assets/logo.png, same as the Home header) in the middle
+and the website line at the bottom. No icon.
+Usage: python3 design/make_splash.py src/assets/logo.png android/app/src/main/res [preview.png]"""
 import sys, os
-from collections import deque
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFont
 
-src, res, rn_out = sys.argv[1], sys.argv[2], sys.argv[3]
-preview = sys.argv[4] if len(sys.argv) > 4 else None
-im = Image.open(src).convert("RGB")
-W, H = im.size
-px = im.load()
+logo_src, res = sys.argv[1], sys.argv[2]
+preview = sys.argv[3] if len(sys.argv) > 3 else None
+URL = "www.zaheem.is-a.dev"
+URL_COLOR = (0x6B, 0x72, 0x80, 255)  # theme colors.sub
+FONT = "/System/Library/Fonts/Supplemental/Arial.ttf"
 
-def checker(p):
-    r, g, b = p
-    # Painted checker squares are grey or white, never bluish; the receipt is always a little blue.
-    return min(r, g, b) >= 190 and max(r, g, b) - min(r, g, b) <= 10 and b <= r + 1
+logo = Image.open(logo_src).convert("RGBA")
+logo = logo.crop(logo.getchannel("A").getbbox())
+LOGO_DP = 170  # wordmark width; fits inside the 192dp circle Android 12+ keeps of the 288dp icon canvas
 
-# Flood fill the painted checkerboard from the border.
-bg = bytearray(W * H)
-q = deque()
-for x in range(W):
-    for y in (0, H - 1):
-        q.append((x, y))
-for y in range(H):
-    for x in (0, W - 1):
-        q.append((x, y))
-while q:
-    x, y = q.popleft()
-    i = y * W + x
-    if bg[i] or not checker(px[x, y]):
-        continue
-    bg[i] = 1
-    if x > 0: q.append((x - 1, y))
-    if x < W - 1: q.append((x + 1, y))
-    if y > 0: q.append((x, y - 1))
-    if y < H - 1: q.append((x, y + 1))
-
-alpha = Image.new("L", (W, H))
-alpha.putdata([0 if b else 255 for b in bg])
-# Soften the cut edge by one pixel so it does not look jagged.
-alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
-art = im.convert("RGBA")
-art.putalpha(alpha)
-art = art.crop(art.getbbox())
-
-def place(canvas_px, art_px):
-    c = Image.new("RGBA", (canvas_px, canvas_px), (0, 0, 0, 0))
-    a = art.copy()
-    a.thumbnail((art_px, art_px), Image.LANCZOS)
-    c.alpha_composite(a, ((canvas_px - a.width) // 2, (canvas_px - a.height) // 2))
+def wordmark(m):
+    c = Image.new("RGBA", (round(288 * m), round(288 * m)), (0, 0, 0, 0))
+    w = round(LOGO_DP * m); a = logo.resize((w, round(w * logo.height / logo.width)), Image.LANCZOS)
+    c.alpha_composite(a, ((c.width - a.width) // 2, (c.height - a.height) // 2))
     return c
 
-# Android: 288dp canvas, art 145dp so the coin stays inside the 192dp circle Android 12+ keeps.
+def url_image(m):
+    # 200 x 80 dp: the size Android 12+ uses for windowSplashScreenBrandingImage. Text 14sp.
+    c = Image.new("RGBA", (round(200 * m), round(80 * m)), (0, 0, 0, 0))
+    f = ImageFont.truetype(FONT, round(14 * m))
+    d = ImageDraw.Draw(c)
+    l, t, r, b = d.textbbox((0, 0), URL, font=f)
+    d.text(((c.width - (r - l)) // 2 - l, (c.height - (b - t)) // 2 - t), URL, font=f, fill=URL_COLOR)
+    return c
+
 for d, m in {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}.items():
     folder = os.path.join(res, f"drawable-{d}")
     os.makedirs(folder, exist_ok=True)
-    place(round(288 * m), round(145 * m)).save(os.path.join(folder, "splash_icon.png"))
-# React Native loading screen: same art, shown at 145 points (App.tsx SplashView).
-a = art.copy(); a.thumbnail((510, 510), Image.LANCZOS); a.save(rn_out)
+    wordmark(m).save(os.path.join(folder, "splash_icon.png"))
+    url_image(m).save(os.path.join(folder, "splash_url.png"))
 
 if preview:
-    sheet = Image.new("RGBA", (900, 460), (255, 249, 244, 255))
-    sheet.alpha_composite(place(420, 400), (10, 20))
-    dark = Image.new("RGBA", (440, 460), (20, 20, 30, 255))
-    dark.alpha_composite(place(420, 400), (10, 20))
-    sheet.alpha_composite(dark, (460, 0))
+    m = 2; H = round(640 * m); W = round(360 * m)
+    sheet = Image.new("RGBA", (W, H), (255, 249, 244, 255))
+    wm = wordmark(m); sheet.alpha_composite(wm, ((W - wm.width) // 2, (H - wm.height) // 2))
+    u = url_image(m); sheet.alpha_composite(u, ((W - u.width) // 2, H - u.height - round(24 * m)))
     sheet.save(preview)
-print("ok", art.size)
+print("ok")

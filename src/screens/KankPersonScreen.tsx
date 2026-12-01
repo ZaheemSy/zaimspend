@@ -10,7 +10,7 @@ import {
   markKankLoanPaid,
 } from '../db/kanks';
 import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
-import { Button, Card, Empty, Loading, Screen, SectionTitle } from '../components/ui';
+import { Card, Empty, Loading, Screen, SectionTitle } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { Avatar } from './KanksScreen';
 import { colors, radius, shadow } from '../theme';
@@ -30,16 +30,49 @@ export function KankPersonScreen({ route, navigation }: RootScreenProps<'KankPer
   const d = useLiveQuery(() => getKankPerson(id), [id]);
   const [showSettled, setShowSettled] = useState(false);
 
+  // Header: no title (the name is shown big below). Right: share reminder, export statement, edit.
+  const canShare = !!d && (d.lent.balance > 0 || d.borrowed.balance > 0);
+  const canExport = !!d && d.history.length > 0;
+  const hasExtra = !!d && [...d.lent.payments, ...d.borrowed.payments].some(p => p.extra > 0);
   useLayoutEffect(() => {
     navigation.setOptions({
-      title: d?.person.name ?? 'Kanks',
+      title: '',
       headerRight: () => (
-        <Pressable onPress={() => navigation.navigate('KankPersonForm', { id })} hitSlop={10} accessibilityLabel="Edit person">
-          <Icon name="pencil" size={20} color={colors.text} />
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {hasExtra ? (
+            <Pressable
+              onPress={() => navigation.navigate('KankExtras', { personId: id })}
+              hitSlop={10}
+              accessibilityLabel="Extra payment history"
+              style={{ marginRight: 20 }}>
+              <Icon name="history" size={21} color={colors.purple} />
+            </Pressable>
+          ) : null}
+          {canShare && d ? (
+            <Pressable
+              onPress={() => Share.share({ message: reminderText(d, currency) }).catch(() => {})}
+              hitSlop={10}
+              accessibilityLabel="Share reminder"
+              style={{ marginRight: 20 }}>
+              <Icon name="share" size={21} color={colors.purple} />
+            </Pressable>
+          ) : null}
+          {canExport ? (
+            <Pressable
+              onPress={() => navigation.navigate('KanksReport', { personId: id })}
+              hitSlop={10}
+              accessibilityLabel="Export statement (PDF / Excel)"
+              style={{ marginRight: 20 }}>
+              <Icon name="file-down" size={21} color={colors.purple} />
+            </Pressable>
+          ) : null}
+          <Pressable onPress={() => navigation.navigate('KankPersonForm', { id })} hitSlop={10} accessibilityLabel="Edit person">
+            <Icon name="pencil" size={20} color={colors.text} />
+          </Pressable>
+        </View>
       ),
     });
-  }, [navigation, id, d?.person.name]);
+  }, [navigation, id, d, canShare, canExport, hasExtra, currency]);
 
   if (d === undefined) return <Loading />;
   if (d === null) {
@@ -50,9 +83,11 @@ export function KankPersonScreen({ route, navigation }: RootScreenProps<'KankPer
     );
   }
 
-  const settledLoans = [...d.lent.loans, ...d.borrowed.loans].filter(l => l.remaining <= 0);
-  const open = (side: KankSide) => side.loans.filter(l => l.remaining > 0);
-  const hasBalance = d.lent.balance > 0 || d.borrowed.balance > 0;
+  // Extra amounts (paid more than was owed) are only counted in the totals: no cards or history lines of their own.
+  // Their details are inside the payment, and on the Extra history page (header icon).
+  const settledLoans = [...d.lent.loans, ...d.borrowed.loans].filter(l => l.remaining <= 0 && !l.extraOf);
+  const open = (side: KankSide) => side.loans.filter(l => l.remaining > 0 && !l.extraOf);
+  const history = d.history.filter(t => !t.extraOf);
 
   const markPaid = (l: KankLoanView) => {
     const verb = l.dir === 'lent' ? 'got back' : 'paid back';
@@ -81,6 +116,8 @@ export function KankPersonScreen({ route, navigation }: RootScreenProps<'KankPer
   };
 
   const newTxn = (kind: 'loan' | 'payment', dir: KankDir) => navigation.navigate('KankTxn', { kind, dir, personId: id });
+
+  const openTxn = (t: KankLoanView | KankPaymentView) => navigation.navigate('KankTxn', { id: t.id });
 
   return (
     <Screen>
@@ -125,23 +162,6 @@ export function KankPersonScreen({ route, navigation }: RootScreenProps<'KankPer
         />
       </View>
 
-      {hasBalance ? (
-        <Button
-          title="Share reminder"
-          icon="share"
-          kind="secondary"
-          onPress={() => Share.share({ message: reminderText(d, currency) }).catch(() => {})}
-          style={{ marginTop: 4 }}
-        />
-      ) : null}
-      {d.history.length ? (
-        <Button
-          title="Export statement (PDF / Excel)"
-          icon="file-down"
-          kind="ghost"
-          onPress={() => navigation.navigate('KanksReport', { personId: id })}
-        />
-      ) : null}
 
       {(['lent', 'borrowed'] as const).map(dir =>
         open(d[dir]).length ? (
@@ -155,7 +175,7 @@ export function KankPersonScreen({ route, navigation }: RootScreenProps<'KankPer
                 key={l.id}
                 l={l}
                 currency={currency}
-                onPress={() => navigation.navigate('KankTxn', { id: l.id })}
+                onPress={() => openTxn(l)}
                 onPaid={() => markPaid(l)}
                 onPart={() => navigation.navigate('KankTxn', { kind: 'payment', dir, personId: id, loanId: l.id })}
               />
@@ -176,26 +196,27 @@ export function KankPersonScreen({ route, navigation }: RootScreenProps<'KankPer
           </SectionTitle>
           {showSettled
             ? settledLoans.map(l => (
-                <LoanCard key={l.id} l={l} currency={currency} onPress={() => navigation.navigate('KankTxn', { id: l.id })} />
+                <LoanCard key={l.id} l={l} currency={currency} onPress={() => openTxn(l)} />
               ))
             : null}
         </>
       ) : null}
 
       <SectionTitle>History</SectionTitle>
-      {d.history.length === 0 ? (
+
+      {history.length === 0 ? (
         <Card>
           <Empty icon="hand-coins" title="Nothing yet" text="Use the buttons above to note money given, taken or paid back." />
         </Card>
       ) : (
         <View style={s.list}>
-          {d.history.map(t => (
+          {history.map(t => (
             <HistoryRow
               key={t.id}
               t={t}
               d={d}
               currency={currency}
-              onPress={() => navigation.navigate('KankTxn', { id: t.id })}
+              onPress={() => openTxn(t)}
             />
           ))}
         </View>
@@ -206,7 +227,7 @@ export function KankPersonScreen({ route, navigation }: RootScreenProps<'KankPer
 
 function SideTotal({ side, currency }: { side: KankSide; currency: string }) {
   const L = KANK_LABEL[side.dir];
-  const over = side.balance < 0;
+  const over = side.balance <= 0 && side.extra > 0;
   return (
     <View style={{ flex: 1 }}>
       <Text style={s.sumLabel}>{L.side}</Text>
@@ -217,7 +238,7 @@ function SideTotal({ side, currency }: { side: KankSide; currency: string }) {
         {side.loans.length === 0
           ? 'Nothing yet'
           : over
-          ? `Paid ${formatMoney(-side.balance, currency)} extra`
+          ? `${formatMoney(side.extra, currency)} extra added to ${KANK_LABEL[side.dir === 'lent' ? 'borrowed' : 'lent'].side}`
           : `${formatMoney(side.paid, currency)} of ${formatMoney(side.loaned, currency)} paid`}
       </Text>
     </View>
@@ -361,7 +382,8 @@ function HistoryRow({
   if (!isLoan) {
     const p = t as KankPaymentView;
     const linked = p.applied.map(a => `${loanDate(a.loanId)} ${formatMoney(a.amount, currency)}`).join(', ');
-    detail = [linked && `For ${linked}`, p.extra > 0 && `${formatMoney(p.extra, currency)} extra`, t.note]
+    const moved = KANK_LABEL[t.dir === 'lent' ? 'borrowed' : 'lent'].side;
+    detail = [linked && `For ${linked}`, p.extra > 0 && `${formatMoney(p.extra, currency)} extra added to ${moved}`, t.note]
       .filter(Boolean)
       .join('  ·  ');
   }
@@ -401,7 +423,10 @@ function reminderText(d: KankPersonDetail, currency: string): string {
     );
     for (const l of side.loans.filter(x => x.remaining > 0)) {
       const part = l.paid > 0 ? ` (paid ${formatMoney(l.paid, currency)}, left ${formatMoney(l.remaining, currency)})` : '';
-      lines.push(`• ${formatDate(l.at)}: ${formatMoney(l.amount, currency)}${part}${l.note ? ` - ${l.note}` : ''}`);
+      // An Extra on "you owe me" came from my overpayment, and the other way round.
+      const extra = l.dir === 'lent' ? ' - I paid you extra' : ' - you paid me extra';
+      const what = l.extraOf ? extra : l.note ? ` - ${l.note}` : '';
+      lines.push(`• ${formatDate(l.at)}: ${formatMoney(l.amount, currency)}${part}${what}`);
     }
   }
   lines.push('', 'Thanks!');

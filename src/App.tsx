@@ -12,6 +12,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { initDb } from './db/database';
+import { syncAllKankExtras } from './db/kanks';
 import { useStore } from './store/useStore';
 import { updateWidget } from './widget/updateWidget';
 import { INCOMING_FILE_EVENT, ZaimNative, zaimEvents } from './native/ZaimNative';
@@ -39,6 +40,7 @@ import { PartiesScreen, PartyFormScreen, PartyScreen } from './screens/PartiesSc
 import { KankPersonScreen } from './screens/KankPersonScreen';
 import { KankPersonFormScreen } from './screens/KankPersonFormScreen';
 import { KankTxnScreen } from './screens/KankTxnScreen';
+import { KankExtrasScreen } from './screens/KankExtrasScreen';
 import { Icon } from './components/Icon';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -64,11 +66,12 @@ const theme = {
   colors: { ...DefaultTheme.colors, primary: colors.primary, background: colors.bg, card: colors.card, text: colors.text },
 };
 
-/** Same image and place as the native splash (res/drawable/splash_background.xml), so the handover is seamless. */
+/** Same layout as the native splash (res/drawable/splash_background.xml): wordmark in the middle, website at the bottom. */
 function SplashView() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
-      <Image source={require('./assets/splash.png')} style={{ width: 145, height: 145 }} resizeMode="contain" />
+      <Image source={require('./assets/logo.png')} style={{ width: 175, height: 58 }} resizeMode="contain" />
+      <Text style={{ position: 'absolute', bottom: 54, fontSize: 14, color: colors.sub }}>www.zaheem.is-a.dev</Text>
     </View>
   );
 }
@@ -158,6 +161,7 @@ export default function App() {
 
   useEffect(() => {
     initDb()
+      .then(() => syncAllKankExtras())
       .then(() => useStore.getState().reload())
       .then(() => getBank())
       .then(bank => {
@@ -212,6 +216,7 @@ export default function App() {
           <Stack.Screen name="Report" component={ReportScreen} options={{ title: 'Report' }} />
           <Stack.Screen name="KanksReport" component={KanksReportScreen} options={{ title: 'Kanks report' }} />
           <Stack.Screen name="KankPerson" component={KankPersonScreen} options={{ title: 'Kanks' }} />
+          <Stack.Screen name="KankExtras" component={KankExtrasScreen} options={{ title: 'Extra payments' }} />
           <Stack.Screen name="KankPersonForm" component={KankPersonFormScreen} options={{ title: 'Person' }} />
           <Stack.Screen name="KankTxn" component={KankTxnScreen} options={{ title: 'Kanks' }} />
         </Stack.Navigator>

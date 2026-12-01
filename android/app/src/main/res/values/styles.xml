@@ -4,7 +4,7 @@
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <!-- Customize your theme here. -->
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
-        <!-- Splash: wallet image on the app background (made by design/make_splash.py). -->
+        <!-- Splash: "Zaimspend" wordmark + website on the app background (made by design/make_splash.py). -->
         <item name="android:windowBackground">@drawable/splash_background</item>
     </style>
 

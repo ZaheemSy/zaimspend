@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import { SCHEMA_VERSION } from '../db/database';
 import { convertV1Snapshot, DataSnapshot, exportAll, getMeta, replaceAll } from '../db/repo';
 import { fileStamp, nowISO } from '../utils/date';
+import { syncAllKankExtras } from '../db/kanks';
 import { BackupFileInfo, ZaimNative } from '../native/ZaimNative';
 
 /** Bump only if the JSON layout changes in a non-compatible way. */
@@ -79,6 +80,8 @@ export async function restoreBackup(b: BackupPayload, opts: { safetyBackup: bool
     }
   }
   await replaceAll(b.format === 1 ? convertV1Snapshot(b.data) : b.data);
+  // Older backups have no Extra loans yet: make them now.
+  await syncAllKankExtras();
 }
 
 export async function readBackupFile(uri: string): Promise<BackupPayload> {

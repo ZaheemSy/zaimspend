@@ -81,6 +81,17 @@ export function EntryForm({
     [ledger?.kind, ledger?.id],
   );
   const bank = useLiveQuery(() => getBank());
+  const isPetty = ledger?.kind === 'petty';
+  const isSpend = isPetty && type === 'out';
+  const isRemoval = isPetty && type === 'out' && !!existing?.source; // "Remove cash" (edited here, added in the pop-up)
+  const isReturn = existing?.source === 'return'; // money back for a returned spend (category follows the spend)
+  const isAddCash = (isPetty && type === 'in') || isRemoval; // moving cash / money back: no category / person / firm
+  // What the Perse has left for this spend (when editing, the spend's own amount is given back first).
+  const perseLeft =
+    isSpend && summary ? summary.balance + (existing && existing.type === 'out' ? existing.amount : 0) : null;
+  const labels = isPetty
+    ? { in: 'Add cash', out: 'Spend' }
+    : { in: 'Cash in', out: 'Cash out' };
 
   const parsed = parseAmount(amount);
   const isEdit = !!editId;
@@ -104,6 +115,10 @@ export function EntryForm({
       amountRef.current?.focus();
       return;
     }
+    if (perseLeft !== null && parsed > perseLeft && (!existing || parsed > existing.amount)) {
+      setError(perseLeft > 0 ? `Only ${formatMoney(perseLeft, currency)} left in this Perse` : 'Nothing left in this Perse');
+      return;
+    }
     if (asksSource && fromMain === null) {
       setError('Answer: is this taken from the main account?');
       return;
@@ -112,7 +127,14 @@ export function EntryForm({
     setError(null);
     try {
       if (isEdit && editId) {
-        await updateEntry(editId, { amount: parsed, note, categoryId, subcategoryId, personId, firmId });
+        await updateEntry(editId, {
+          amount: parsed,
+          note,
+          categoryId,
+          subcategoryId,
+          personId,
+          firmId,
+        });
       } else {
         await addEntry({
           ...ledger,
@@ -175,14 +197,14 @@ export function EntryForm({
                 }}
                 style={[s.segBtn, on && { backgroundColor: c }]}>
                 <Icon name={t === 'in' ? 'arrow-down-left' : 'arrow-up-right'} size={16} color={on ? '#FFFFFF' : c} />
-                <Text style={[s.segText, { color: on ? '#FFFFFF' : c }]}>{t === 'in' ? 'Cash in' : 'Cash out'}</Text>
+                <Text style={[s.segText, { color: on ? '#FFFFFF' : c }]}>{labels[t]}</Text>
               </Pressable>
             );
           })}
         </View>
       ) : (
         <Text style={s.meta}>
-          {type === 'in' ? 'Cash in' : 'Cash out'}
+          {isReturn ? 'Returned (money back)' : isRemoval ? 'Remove cash' : labels[type]}
           {info ? `  ·  ${info.name}` : ''}
           {existing ? `  ·  ${formatDateTime(existing.at)}` : ''}
         </Text>
@@ -208,7 +230,7 @@ export function EntryForm({
       </View>
       {after !== null && info ? (
         <Text style={[s.hint, after < 0 && { color: colors.danger }]}>
-          {info.name} after this: {formatMoney(after, currency)}
+          {isSpend ? `Left in ${info.name} after this` : `${info.name} after this`}: {formatMoney(after, currency)}
         </Text>
       ) : null}
 
@@ -245,12 +267,12 @@ export function EntryForm({
           <Text style={s.infoText}>
             {isBookPettyLine
               ? 'This is Perse given from this book. Changing the amount updates the Perse too; deleting removes both.'
-              : `Taken from ${bankName}. Changing the amount updates the other side too; deleting removes both.`}
+              : `${isRemoval ? 'Sent back to' : 'Taken from'} ${bankName}. Changing the amount updates the other side too; deleting removes both.`}
           </Text>
         </View>
       ) : null}
 
-      {!isBookPettyLine ? (
+      {!isBookPettyLine && !isAddCash ? (
         <View style={{ marginTop: 14 }}>
           <Text style={s.label}>Category</Text>
           <CategoryPicker
@@ -270,10 +292,12 @@ export function EntryForm({
         </View>
       ) : null}
 
-      <View style={{ marginTop: 10 }}>
-        <PartyPicker kind="person" value={personId} onChange={setPersonId} />
-        <PartyPicker kind="firm" value={firmId} onChange={setFirmId} />
-      </View>
+      {!isAddCash ? (
+        <View style={{ marginTop: 10 }}>
+          <PartyPicker kind="person" value={personId} onChange={setPersonId} />
+          <PartyPicker kind="firm" value={firmId} onChange={setFirmId} />
+        </View>
+      ) : null}
 
       <TextInput
         value={note}
@@ -289,7 +313,7 @@ export function EntryForm({
       <View style={{ flexDirection: 'row', marginTop: 14 }}>
         {onCancel ? <Button title="Cancel" kind="ghost" onPress={onCancel} style={{ flex: 1, marginRight: 8 }} /> : null}
         <Button
-          title={isEdit ? 'Save changes' : type === 'in' ? 'Save cash in' : 'Save cash out'}
+          title={isEdit ? 'Save changes' : `Save ${labels[type].toLowerCase()}`}
           icon="check"
           color={accent}
           onPress={save}

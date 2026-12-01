@@ -16,16 +16,36 @@ Main ideas:
   - Cash in to a Perse can be "taken from the main account": that writes a linked row on the other side (`link_id`):
     a book's Perse → a "Perse" cash-out line in the book (system category `cat_petty`); independent Perse → a bank withdrawal.
     Edits to the amount and deletes are mirrored to the linked row.
+  - **A Perse never goes below 0** (`guardPerse` in repo.ts): a spend can't be more than what is left; less money added
+    (edit / delete, also through a book's "Perse" line) is refused if it would take the Perse below 0.
+    UI: Perse list (`PettyListScreen`: each card has **Add cash**, top button **New Perse**); Perse page = `PurseView`
+    (`PurseScreen.tsx`): Left / Added / Spent (/ Removed), tabs **Spend** (button Spend) · **Money added** (buttons Add cash +
+    Remove cash) · Categories. **Add cash / Remove cash** is a pop-up (`CashModal`: amount, from / back to the main account or
+    somewhere else, date, note). **Remove cash** = a Perse cash-out with `source` set ('bank' writes a bank deposit / a book
+    cash-in "Perse" line); a **spend** is a Perse cash-out with `source` NULL. Spent totals and categories count spends only.
+  - **Returned** (v8, `entries.return_of`): money back for a returned Perse spend = a Perse cash-in with `source` 'return',
+    `return_of` = the spend, same category. The spend stays; Perse "Spent" and category totals are spends minus returns,
+    "Added" leaves returns out. Total returned ≤ the spend; deleting a spend deletes its returns; a spend's category change
+    is copied to its returns. UI: "Returned" card + button on the spend's Entry page (`ReturnModal`), tag "Returned X" in lists.
+    (`entries.purse_money_id` from v7 is a leftover of a dropped design: unused, not backed up.)
 - **Categories** (cash in / cash out, default + custom, can be hidden) with optional **sub-categories**.
 - **Managers** (bottom tab): Categories, **Firms**, **People**. Entries can optionally have a sub-category, a person and a firm.
   Typing a new person/firm name while adding an entry saves it into the manager straight away.
 - **Kanks**: money lent to / borrowed from people (opened from the **Kanks** button top-right of Home).
   Loans (`dir` = `lent`: they owe me, `borrowed`: I owe them) and payments. A payment can be linked to particular loans
   (`kank_allocs`); any unlinked part pays the **oldest open loans first** (computed at read time in `computeSide`).
-  "Mark paid" records a payment for exactly what is left on one loan. Optional due date → "Overdue".
+  "Mark paid" records a payment for exactly what is left on one loan.
+  **Extra**: a payment bigger than what is open on its side moves the extra to the other side as an "Extra" loan
+  (`kank_txns.extra_of` = the payment, same date). `syncExtras` in `kanks.ts` keeps them in step after every add / edit / delete;
+  `syncAllKankExtras` runs at app start and after a restore. Extra loans cannot be edited or deleted directly (`EXTRA_LOCKED`).
+  A side's `balance` = what is still open on its loans (the extra part of a payment is not taken off its own side); `side.extra` =
+  amount moved out. An earlier payment never pays a later Extra. UI: Extra loans are **not shown** on the person page (no cards /
+  history lines); the payment line and its form say "X extra added to …"; header **history** icon → `KankExtrasScreen`
+  (`extraHistory()`: before / after / then / now per overpaid payment). Reports keep an "Extra added from …" row so running balances tally. Optional due date → "Overdue".
   Kanks never changes bank / book / Perse balances.
 - **People are one shared list**: the People manager and Kanks both use the `kank_people` table. The Kanks list only shows people
-  who have Kanks loans/payments.
+  who have Kanks loans/payments, plus people added from Kanks (`kank_people.in_kanks = 1`, shown as "No loans yet");
+  a Kanks search looks through all people.
 - **Backup / restore**: JSON file in a user-chosen folder (`src/backup/backup.ts`); restore makes the phone an exact copy.
   Every table must be in `COLUMNS` / `TABLES` in `repo.ts` (insert order = parents first) or it will be lost on restore.
 - Android home-screen **widget** and a **quick-add** popup activity (`src/widget`, `src/quickadd`, native code in
@@ -52,17 +72,18 @@ Main ideas:
   pdf-lib; `xlsx.ts` writes .xlsx with fflate; `exporter.ts` writes / opens / shares / saves through the native module).
   Screens `ReportScreen` (Settings, book/Perse header icon, firm/person page) and `KanksReportScreen` (Kanks header icon, person page).
   The PDF uses standard Helvetica, so only Latin text prints (other characters become "?").
-- **App icon and splash** come from `design/` (source images + `make_icons.py` / `make_splash.py`, which write the Android
-  `mipmap-*` / `drawable-*` files and `src/assets/splash.png`). Splash: `res/drawable/splash_background.xml`, themes in
-  `res/values/styles.xml` and `res/values-v31/styles.xml` (Android 12+ system splash), and `SplashView` in `App.tsx` (same image,
-  145 points, shown while the database opens). Resource changes need a rebuild.
+- **App icon and splash** come from `design/`: `make_icons.py` turns `app-icon-source.png` (white logo on yellow) into the Android
+  `mipmap-*` icons; `make_splash.py` turns `src/assets/logo.png` (the "Zaimspend" wordmark) into `drawable-*/splash_icon.png`
+  and the website line `splash_url.png` (www.zaheem.is-a.dev). Splash = wordmark in the middle, website at the bottom, no icon:
+  `res/drawable/splash_background.xml`, themes in `res/values/styles.xml` and `res/values-v31/styles.xml` (Android 12+ system
+  splash, website as `windowSplashScreenBrandingImage`), and `SplashView` in `App.tsx` (same layout, shown while the database opens). Resource changes need a rebuild.
 - Shared `SearchBar` + `matches()` in `components/ui.tsx` (Books, Perse, Categories, Kanks, Firms/People lists).
 - Colours/spacing in `src/theme.ts` (orange brand, green = cash in, red = cash out, purple = Kanks).
 
 ## Data layer (`src/db`)
 
-- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 4`**.
-  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`.
+- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 8`**.
+  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`.
   To change the schema: bump the version and add an `if (current < N)` step (use `CREATE … IF NOT EXISTS` / `addColumnIfMissing`).
 - `repo.ts`: books, Perse, bank, categories, sub-categories, entries (`ENTRY_SELECT` joins category/sub/person/firm names),
   dashboard queries, backup export/replace. `listEntriesFor('firm_id' | 'person_id', id)`.

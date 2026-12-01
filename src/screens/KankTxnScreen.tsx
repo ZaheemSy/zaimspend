@@ -61,6 +61,8 @@ export function KankTxnScreen({ route, navigation }: RootScreenProps<'KankTxn'>)
     if (!editId) return;
     getKankTxn(editId).then(t => {
       if (!t) return navigation.goBack();
+      // Extra loans follow their payment: open that payment instead.
+      if (t.extraOf) return navigation.replace('KankTxn', { id: t.extraOf });
       setKind(t.kind);
       setDir(t.dir);
       setPersonId(t.personId);
@@ -280,6 +282,16 @@ export function KankTxnScreen({ route, navigation }: RootScreenProps<'KankTxn'>)
           <DateField label="Pay back by (optional)" value={due} onChange={setDue} optional placeholder="No due date" accent={L.color} />
         ) : null}
         <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder={isLoan ? 'e.g. for rent' : 'e.g. cash, bank transfer'} />
+        {!isLoan && detail && parsed && parsed > Math.max(0, sideBalance) ? (
+          <View style={s.extraNote}>
+            <Icon name="info" size={15} color={colors.warn} />
+            <Text style={s.extraNoteText}>
+              {editId ? 'This payment was ' : ''}
+              {formatMoney(parsed - Math.max(0, sideBalance), currency)} more than was owed. The extra is added to{' '}
+              {KANK_LABEL[dir === 'lent' ? 'borrowed' : 'lent'].side}.
+            </Text>
+          </View>
+        ) : null}
       </Card>
 
       {/* Which loans a payment pays */}
@@ -305,7 +317,7 @@ export function KankTxnScreen({ route, navigation }: RootScreenProps<'KankTxn'>)
               {openLoans.length ? ` (starting with ${formatDate(openLoans[0].at)})` : ''}.
             </Text>
           ) : openLoans.length === 0 ? (
-            <Text style={s.hint}>No open loans to link. It will show as paid extra.</Text>
+            <Text style={s.hint}>No open loans to link. It is added to {KANK_LABEL[dir === 'lent' ? 'borrowed' : 'lent'].side} as extra.</Text>
           ) : (
             <>
               {openLoans.map(l => {
@@ -318,7 +330,8 @@ export function KankTxnScreen({ route, navigation }: RootScreenProps<'KankTxn'>)
                         {formatDate(l.at)}  ·  {formatMoney(l.amount, currency)}
                       </Text>
                       <Text style={s.pickSub} numberOfLines={1}>
-                        {formatMoney(l.remaining, currency)} left{l.note ? `  ·  ${l.note}` : ''}
+                        {formatMoney(l.remaining, currency)} left
+                        {l.extraOf ? '  ·  extra from a payment' : l.note ? `  ·  ${l.note}` : ''}
                       </Text>
                     </View>
                     {link ? (
@@ -378,6 +391,8 @@ function keepTime(day: Date, originalISO: string): string {
 }
 
 const s = StyleSheet.create({
+  extraNote: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.warnSoft, borderRadius: radius.sm, padding: 10, marginTop: 4 },
+  extraNoteText: { flex: 1, marginLeft: 8, fontSize: 13, color: colors.text },
   who: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
   whoText: { fontSize: 17, fontWeight: '800', color: colors.text, marginLeft: 8 },
   whoSub: { fontSize: 13, color: colors.sub, marginLeft: 8 },

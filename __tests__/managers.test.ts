@@ -40,6 +40,7 @@ test('an entry with category, sub-category, person and firm', async () => {
   const firmId = await parties.ensureParty('firm', 'Al Baik');
   expect(await parties.ensureParty('firm', 'al baik')).toBe(firmId);
 
+  await repo.addEntry({ ...petty, type: 'in', amount: 100000, categoryId: null, fromMain: false });
   const id = await repo.addEntry({
     ...petty,
     type: 'out',

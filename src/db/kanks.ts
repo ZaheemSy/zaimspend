@@ -6,6 +6,8 @@
  *   kank_allocs                -> optional link of part of a payment to a particular loan
  *
  * Any part of a payment that is not linked to a loan pays the oldest open loans first.
+ * Paid more than was owed on a side: the extra becomes a loan on the other side ("Extra", kank_txns.extra_of =
+ * the payment). syncExtras() keeps those rows in step after every change; they cannot be edited directly.
  * Kanks are separate from the books, Perse and bank: they never change those balances.
  */
 import { Executor, query, transaction } from './database';
@@ -21,6 +23,8 @@ export interface KankPerson {
   phone: string | null;
   note: string | null;
   createdAt: string;
+  /** Added from Kanks: listed there even before any loan or payment. */
+  inKanks: boolean;
 }
 
 export interface KankTxn {
@@ -33,6 +37,8 @@ export interface KankTxn {
   at: string;
   dueAt: string | null;
   createdAt: string;
+  /** Loans only: made from this payment's extra (paid more than was owed on the other side). */
+  extraOf: string | null;
 }
 
 export interface KankAlloc {
@@ -59,7 +65,7 @@ export interface KankLoanView extends KankTxn {
 
 export interface KankPaymentView extends KankTxn {
   applied: KankApplied[];
-  /** Paid more than all the loans on this side. */
+  /** Paid more than all the loans on this side. It is moved to the other side as an "Extra" loan. */
   extra: number;
 }
 
@@ -67,8 +73,10 @@ export interface KankSide {
   dir: KankDir;
   loaned: number;
   paid: number;
-  /** loaned - paid. Negative means paid more than was owed. */
+  /** What is still open on this side's loans. Money paid over is not taken off here: it is moved to the other side. */
   balance: number;
+  /** Paid more than was owed on this side (added to the other side as Extra). */
+  extra: number;
   loans: KankLoanView[];
   payments: KankPaymentView[];
 }
@@ -124,6 +132,8 @@ export function computeSide(dir: KankDir, txns: KankTxn[], allocs: KankAlloc[], 
       if (rest <= 0) break;
       const need = remaining.get(l.id)!;
       if (need <= 0) continue;
+      // An Extra (overpaid) amount can only be paid by payments made after it, never by an earlier payment.
+      if (l.extraOf && byDate(l, p) > 0) continue;
       const amt = Math.min(rest, need);
       remaining.set(l.id, need - amt);
       left.set(p.id, rest - amt);
@@ -148,13 +158,15 @@ export function computeSide(dir: KankDir, txns: KankTxn[], allocs: KankAlloc[], 
   }));
   const loaned = loans.reduce((s, l) => s + l.amount, 0);
   const paid = payments.reduce((s, p) => s + p.amount, 0);
-  return { dir, loaned, paid, balance: loaned - paid, loans: loanViews, payments: paymentViews };
+  const balance = loanViews.reduce((s, l) => s + l.remaining, 0);
+  const extra = paymentViews.reduce((s, p) => s + p.extra, 0);
+  return { dir, loaned, paid, balance, extra, loans: loanViews, payments: paymentViews };
 }
 
 // ---------- Rows ----------
 
 function toPerson(r: any): KankPerson {
-  return { id: r.id, name: r.name, phone: r.phone ?? null, note: r.note ?? null, createdAt: r.created_at };
+  return { id: r.id, name: r.name, phone: r.phone ?? null, note: r.note ?? null, createdAt: r.created_at, inKanks: !!r.in_kanks };
 }
 
 function toTxn(r: any): KankTxn {
@@ -168,6 +180,7 @@ function toTxn(r: any): KankTxn {
     at: r.at,
     dueAt: r.due_at ?? null,
     createdAt: r.created_at,
+    extraOf: r.extra_of ?? null,
   };
 }
 
@@ -253,9 +266,17 @@ export async function createKankPerson(input: { name: string; phone?: string; no
   const name = cleanName(input.name);
   let id = '';
   await transaction(async tx => {
-    if (await personByName(tx, name)) throw new Error(`"${name}" is already in Kanks`);
+    const existing = await personByName(tx, name);
+    if (existing) {
+      // Already in the shared People list (e.g. added from a book entry): add them to Kanks.
+      const r = await tx.execute('SELECT in_kanks FROM kank_people WHERE id = ?', [existing]);
+      if ((r.rows?.[0] as any)?.in_kanks) throw new Error(`"${name}" is already in Kanks`);
+      await tx.execute('UPDATE kank_people SET in_kanks = 1 WHERE id = ?', [existing]);
+      id = existing;
+      return;
+    }
     id = uuid();
-    await tx.execute('INSERT INTO kank_people (id, name, phone, note, created_at) VALUES (?, ?, ?, ?, ?)', [
+    await tx.execute('INSERT INTO kank_people (id, name, phone, note, created_at, in_kanks) VALUES (?, ?, ?, ?, ?, 1)', [
       id,
       name,
       input.phone?.trim() || null,
@@ -373,6 +394,7 @@ export async function addKankTxn(input: KankTxnInput): Promise<{ id: string; per
       ],
     );
     await writeAllocations(tx, id, personId, input);
+    await syncExtras(tx, personId);
   });
   return { id, personId };
 }
@@ -392,6 +414,7 @@ export async function updateKankTxn(
   checkAmount(input.amount);
   const cur = await getKankTxn(id);
   if (!cur) throw new Error('Entry not found');
+  if (cur.extraOf) throw new Error(EXTRA_LOCKED);
   await transaction(async tx => {
     await tx.execute('UPDATE kank_txns SET amount = ?, at = ?, due_at = ?, note = ?, updated_at = ? WHERE id = ?', [
       input.amount,
@@ -410,15 +433,88 @@ export async function updateKankTxn(
         allocations: input.allocations,
       });
     }
+    await syncExtras(tx, cur.personId);
   });
 }
 
 /** Deleting a loan unlinks payments made to it: that money then pays the oldest other loans. */
 export async function deleteKankTxn(id: string): Promise<void> {
+  const cur = await getKankTxn(id);
+  if (!cur) return;
+  if (cur.extraOf) throw new Error(EXTRA_LOCKED);
   await transaction(async tx => {
     await tx.execute('DELETE FROM kank_allocs WHERE payment_id = ? OR loan_id = ?', [id, id]);
     await tx.execute('DELETE FROM kank_txns WHERE id = ?', [id]);
+    await syncExtras(tx, cur.personId);
   });
+}
+
+// ---------- Extra (paid more than was owed) ----------
+
+export const EXTRA_LOCKED = 'This comes from a payment that was more than was owed. Change that payment instead.';
+
+const OTHER: Record<KankDir, KankDir> = { lent: 'borrowed', borrowed: 'lent' };
+
+/**
+ * Makes the "Extra" loans match what each payment paid over: one Extra loan per overpaid payment, on the other
+ * side, same date. Repeats because an Extra loan can change what is open on the other side (and so its extras).
+ */
+export async function syncExtras(tx: Executor, personId: string): Promise<void> {
+  for (let round = 0; round < 20; round++) {
+    const txns = ((await tx.execute('SELECT * FROM kank_txns WHERE person_id = ?', [personId])).rows ?? []).map(toTxn);
+    const allocs = (
+      (
+        await tx.execute('SELECT a.* FROM kank_allocs a JOIN kank_txns t ON t.id = a.payment_id WHERE t.person_id = ?', [
+          personId,
+        ])
+      ).rows ?? []
+    ).map(toAlloc);
+    const extraOf = new Map(txns.filter(t => t.extraOf).map(t => [t.extraOf!, t]));
+    const payments = new Map(txns.filter(t => t.kind === 'payment').map(t => [t.id, t]));
+    const views = [...computeSide('lent', txns, allocs).payments, ...computeSide('borrowed', txns, allocs).payments];
+    let changed = false;
+    const now = nowISO();
+    for (const p of views) {
+      const row = extraOf.get(p.id);
+      const dir = OTHER[p.dir];
+      if (p.extra > 0 && !row) {
+        await tx.execute(
+          `INSERT INTO kank_txns (id, person_id, kind, dir, amount, note, at, due_at, created_at, updated_at, extra_of)
+           VALUES (?, ?, 'loan', ?, ?, NULL, ?, NULL, ?, ?, ?)`,
+          [uuid(), personId, dir, p.extra, p.at, now, now, p.id],
+        );
+        changed = true;
+      } else if (p.extra > 0 && row && (row.amount !== p.extra || row.at !== p.at || row.dir !== dir)) {
+        await tx.execute('UPDATE kank_txns SET amount = ?, at = ?, dir = ?, updated_at = ? WHERE id = ?', [
+          p.extra,
+          p.at,
+          dir,
+          now,
+          row.id,
+        ]);
+        changed = true;
+      } else if (p.extra <= 0 && row) {
+        await tx.execute('DELETE FROM kank_allocs WHERE loan_id = ?', [row.id]);
+        await tx.execute('DELETE FROM kank_txns WHERE id = ?', [row.id]);
+        changed = true;
+      }
+    }
+    // Extra loans whose payment is gone.
+    for (const [pid, row] of extraOf) {
+      if (!payments.has(pid)) {
+        await tx.execute('DELETE FROM kank_allocs WHERE loan_id = ?', [row.id]);
+        await tx.execute('DELETE FROM kank_txns WHERE id = ?', [row.id]);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+  }
+}
+
+/** Run at app start and after a restore: brings every person's Extra loans up to date (also older data). */
+export async function syncAllKankExtras(): Promise<void> {
+  const ids = (await query('SELECT DISTINCT person_id FROM kank_txns')).map((r: any) => r.person_id as string);
+  for (const id of ids) await transaction(tx => syncExtras(tx, id));
 }
 
 /** Records a payment for exactly what is still open on this loan, linked to it. */
@@ -436,4 +532,75 @@ export async function markKankLoanPaid(loanId: string, at = nowISO()): Promise<v
     at,
     allocations: [{ loanId, amount: view.remaining }],
   });
+}
+
+// ---------- Extra history (one block per payment that was more than was owed) ----------
+
+export interface KankBalances {
+  /** They owe me. */
+  owesYou: number;
+  /** I owe them. */
+  youOwe: number;
+}
+
+export interface KankExtraBlock {
+  payment: KankTxn;
+  /** How much of it was more than was owed. */
+  extra: number;
+  /** The side the extra was added to. */
+  movedTo: KankDir;
+  before: KankBalances;
+  after: KankBalances;
+  /** What happened after, up to the next extra payment (loans and payments). */
+  then: { txn: KankTxn; balances: KankBalances }[];
+  now: KankBalances;
+}
+
+function balancesOf(list: KankTxn[], extraOf: Map<string, number>): KankBalances {
+  let lent = 0;
+  let borrowed = 0;
+  for (const t of list) {
+    // The extra part of a payment is not taken off its own side: it was added to the other side.
+    const v = t.kind === 'loan' ? t.amount : -(t.amount - (extraOf.get(t.id) ?? 0));
+    if (t.dir === 'lent') lent += v;
+    else borrowed += v;
+  }
+  return { owesYou: Math.max(0, lent), youOwe: Math.max(0, borrowed) };
+}
+
+/** Walks the person's entries in date order; every overpaid payment starts a block. Pure (for tests). */
+export function extraHistory(txns: KankTxn[], allocs: KankAlloc[]): KankExtraBlock[] {
+  const extraOf = new Map<string, number>();
+  for (const dir of ['lent', 'borrowed'] as const) {
+    for (const p of computeSide(dir, txns, allocs).payments) if (p.extra > 0) extraOf.set(p.id, p.extra);
+  }
+  const extraLoan = new Map(txns.filter(t => t.extraOf).map(t => [t.extraOf!, t]));
+  const done: KankTxn[] = [];
+  const blocks: KankExtraBlock[] = [];
+  let cur: KankExtraBlock | null = null;
+  for (const t of txns.filter(x => !x.extraOf).sort(byDate)) {
+    const extra = t.kind === 'payment' ? extraOf.get(t.id) ?? 0 : 0;
+    if (extra > 0) {
+      const before = balancesOf(done, extraOf);
+      done.push(t);
+      const loan = extraLoan.get(t.id);
+      if (loan) done.push(loan);
+      const after = balancesOf(done, extraOf);
+      cur = { payment: t, extra, movedTo: OTHER[t.dir], before, after, then: [], now: after };
+      blocks.push(cur);
+    } else {
+      done.push(t);
+      if (cur) {
+        const balances = balancesOf(done, extraOf);
+        cur.then.push({ txn: t, balances });
+        cur.now = balances;
+      }
+    }
+  }
+  return blocks;
+}
+
+export async function getKankExtraHistory(personId: string): Promise<KankExtraBlock[]> {
+  const { txns, allocs } = await loadAll(personId);
+  return extraHistory(txns, allocs);
 }

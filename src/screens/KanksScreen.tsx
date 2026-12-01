@@ -37,16 +37,18 @@ export function KanksScreen({ navigation }: RootScreenProps<'Kanks'>) {
     });
   }, [navigation]);
 
-  // The people list is shared with the People manager: Kanks shows those with loans or payments.
-  const list = (people ?? []).filter(p => p.count > 0);
+  // The people list is shared with the People manager: Kanks shows those with loans or payments,
+  // plus people added from Kanks (no loans yet). A search looks through everyone.
+  const list = (people ?? []).filter(p => p.count > 0 || p.inKanks);
   const toGet = list.reduce((s, p) => s + Math.max(0, p.toGet), 0);
   const toGive = list.reduce((s, p) => s + Math.max(0, p.toGive), 0);
   const q = search.trim().toLowerCase();
-  const shown = list
+  const shown = (q ? people ?? [] : list)
     .filter(p => !q || p.name.toLowerCase().includes(q) || (p.phone ?? '').includes(q))
     .filter(p =>
       filter === 'get' ? p.toGet > 0 : filter === 'give' ? p.toGive > 0 : filter === 'settled' ? isSettled(p) : true,
     )
+    // Open loans (latest first), then "No loans yet", then settled.
     .sort((a, b) => Number(isSettled(a)) - Number(isSettled(b)) || (b.lastAt ?? '').localeCompare(a.lastAt ?? ''));
   const count = (f: Filter) =>
     list.filter(p => (f === 'get' ? p.toGet > 0 : f === 'give' ? p.toGive > 0 : isSettled(p))).length;
@@ -117,7 +119,7 @@ export function KanksScreen({ navigation }: RootScreenProps<'Kanks'>) {
       ) : null}
 
       <SectionTitle>People</SectionTitle>
-      {people && list.length === 0 ? (
+      {people && list.length === 0 && !q ? (
         <Card>
           <Empty
             icon="hand-coins"
@@ -126,7 +128,7 @@ export function KanksScreen({ navigation }: RootScreenProps<'Kanks'>) {
           />
         </Card>
       ) : null}
-      {people && list.length > 0 && shown.length === 0 ? (
+      {people && (list.length > 0 || q) && shown.length === 0 ? (
         <Card>
           <Empty icon="search" title="Nobody here" text="Try another search or filter." />
         </Card>
@@ -138,8 +140,9 @@ export function KanksScreen({ navigation }: RootScreenProps<'Kanks'>) {
   );
 }
 
+/** Settled = had loans, nothing left. People with no loans yet are not "settled". */
 function isSettled(p: KankPersonSummary) {
-  return p.toGet <= 0 && p.toGive <= 0;
+  return p.count > 0 && p.toGet <= 0 && p.toGive <= 0;
 }
 
 function Action({
@@ -199,7 +202,9 @@ function PersonCard({ p, currency, onPress }: { p: KankPersonSummary; currency: 
           ) : null}
         </View>
         <Text style={s.sub} numberOfLines={1}>
-          {settled
+          {p.count === 0
+            ? 'No loans yet'
+            : settled
             ? 'All settled'
             : `${p.openLoans} open${p.lastAt ? `  ·  last ${formatDate(p.lastAt)}` : ''}`}
         </Text>
@@ -212,7 +217,7 @@ function PersonCard({ p, currency, onPress }: { p: KankPersonSummary; currency: 
             <Icon name="circle-check" size={15} color={colors.faint} />
             <Text style={[s.amountSub, { marginLeft: 4 }]}>Settled</Text>
           </View>
-        ) : (
+        ) : p.count === 0 ? null : (
           <Text style={s.amountSub}>
             {p.toGet > 0 && p.toGive > 0 ? 'to get / to give' : p.toGet > 0 ? 'owes you' : 'you owe'}
           </Text>

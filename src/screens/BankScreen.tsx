@@ -165,7 +165,7 @@ export function BankScreen() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.title} numberOfLines={1}>
-                      {a.kind === 'petty' && a.pettyName ? `To ${a.pettyName}` : k ? k.title : a.bookName}
+                      {a.kind === 'petty' && a.pettyName ? `${isIn ? 'From' : 'To'} ${a.pettyName}` : k ? k.title : a.bookName}
                     </Text>
                     <Text style={s.sub} numberOfLines={1}>
                       {formatTime(a.at)}
