@@ -219,3 +219,74 @@ test('Returned: money goes back to the Perse, the spend stays, totals and catego
   await repo.replaceAll(await repo.exportAll());
   expect(await repo.returnedBySpend(w)).toEqual({ [again]: AED(50) });
 });
+
+test('months: totals per month for all books, and per book', async () => {
+  const { ymList, ymRange, ymLabel, ymAdd } = require('../src/utils/month');
+  expect(ymList('2026-11', '2026-08')).toEqual(['2026-11', '2026-10', '2026-09', '2026-08']);
+  expect(ymAdd('2026-01', -2)).toBe('2025-11');
+  expect(ymLabel('2026-12')).toBe('Dec 2026');
+
+  const a = await repo.createBook('Month A');
+  const b = await repo.createBook('Month B');
+  const at = (d: string) => new Date(`${d}T10:00:00`).toISOString();
+  await repo.addEntry({ kind: 'book', id: a, type: 'in', amount: AED(1000), categoryId: null, at: at('2026-10-05') });
+  await repo.addEntry({ kind: 'book', id: a, type: 'out', amount: AED(300), categoryId: 'cat_food', at: at('2026-10-31') });
+  await repo.addEntry({ kind: 'book', id: b, type: 'out', amount: AED(450), categoryId: null, at: at('2026-10-15') });
+  await repo.addEntry({ kind: 'book', id: b, type: 'in', amount: AED(500), categoryId: null, at: at('2026-11-01') });
+
+  const oct = ymRange('2026-10');
+  expect(await repo.booksTotals(oct.from, oct.to)).toEqual({ totalIn: AED(1000), totalOut: AED(750), count: 3 });
+  expect((await repo.booksInPeriod(oct.from, oct.to)).map(x => [x.name, x.totalIn, x.totalOut])).toEqual([
+    ['Month A', AED(1000), AED(300)],
+    ['Month B', 0, AED(450)],
+  ]);
+  expect((await repo.listEntries({ kind: 'book', id: b }, { from: oct.from, to: oct.to })).map(e => e.amount)).toEqual([AED(450)]);
+  expect((await repo.categoryBreakdown({ kind: 'book', id: a }, 'out', oct.from, oct.to)).map(r => r.total)).toEqual([AED(300)]);
+});
+
+test('logs: added, edited, deleted and returned are kept, also after the entry is gone', async () => {
+  const { listLogs } = require('../src/db/logs');
+  const { addKankTxn, deleteKankTxn } = require('../src/db/kanks');
+  const book = await repo.createBook('Log book');
+  const perse = await repo.createPrivatePetty('Log Perse');
+  const start = (await listLogs()).length;
+
+  const sale = await repo.addEntry({ kind: 'book', id: book, type: 'in', amount: AED(200), categoryId: null, note: 'sale' });
+  await repo.updateEntry(sale, { amount: AED(250), categoryId: 'cat_in_sales' });
+  await repo.updateEntry(sale, { note: 'sale' }); // nothing changed: no log
+  await repo.addEntry({ kind: 'petty', id: perse, type: 'in', amount: AED(100), categoryId: null, fromMain: true });
+  const spend = await repo.addEntry({ kind: 'petty', id: perse, type: 'out', amount: AED(40), categoryId: 'cat_food' });
+  await repo.addReturn({ spendId: spend, amount: AED(10) });
+  await repo.deleteEntry(spend);
+  const loan = await addKankTxn({ personName: 'Log Person', kind: 'loan', dir: 'lent', amount: AED(5), at: new Date().toISOString() });
+  await deleteKankTxn(loan.id);
+
+  const all = await listLogs();
+  const logs = all.slice(0, all.length - start).reverse();
+  const line = (l: any) => `${l.action} ${l.what} ${l.placeName} ${l.type} ${l.amount}`;
+  expect(logs.map(line)).toEqual([
+    `added cash_in Log book in ${AED(200)}`,
+    `edited cash_in Log book in ${AED(250)}`,
+    `added cash_added Log Perse in ${AED(100)}`,
+    `added spend Log Perse out ${AED(40)}`,
+    `added returned Log Perse in ${AED(10)}`,
+    `deleted spend Log Perse out ${AED(40)}`,
+    `added loan Log Person out ${AED(5)}`,
+    `deleted loan Log Person out ${AED(5)}`,
+  ]);
+  expect(logs[1].oldAmount).toBe(AED(200));
+  expect(logs[1].detail).toBe('Category: none → Sales');
+  expect(logs[5].category).toBe('Food');
+  expect(logs[5].detail).toContain('returns');
+
+  // A blocked change is not logged (the whole change is undone).
+  const n = (await listLogs()).length;
+  await expect(repo.addEntry({ kind: 'petty', id: perse, type: 'out', amount: AED(999), categoryId: null })).rejects.toThrow();
+  expect((await listLogs()).length).toBe(n);
+
+  // Backups keep the logs.
+  const snap = await repo.exportAll();
+  expect(snap.logs?.length).toBe(n);
+  await repo.replaceAll(snap);
+  expect((await listLogs()).length).toBe(n);
+});

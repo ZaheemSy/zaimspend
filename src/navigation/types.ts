@@ -19,7 +19,14 @@ export type RootStackParamList = {
   Parties: { kind: PartyKind };
   Party: { kind: PartyKind; id: string };
   PartyForm: { kind: PartyKind; id?: string };
-  Book: { id: string };
+  /** month = 'YYYY-MM': show only that month's entries (from the Months page). */
+  Book: { id: string; month?: string };
+  /** Month by month, all books together. */
+  Months: undefined;
+  /** One month's books. ym = 'YYYY-MM'. */
+  MonthBooks: { ym: string };
+  /** Everything that happened: added / edited / deleted / returned. */
+  Logs: undefined;
   Petty: { id: string };
   BookForm: { id?: string } | undefined;
   PettyForm: { id?: string } | undefined;

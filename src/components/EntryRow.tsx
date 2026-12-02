@@ -67,7 +67,7 @@ export function EntryRow({
             {context ? `${context}  ·  ` : ''}
             {[e.firmName, e.personName].filter(Boolean).map(n => `${n}  ·  `).join('')}
             {formatDayTime(e.at)}
-            {e.note ? `  ·  ${e.note}` : ''}
+            {e.note ? `  ·  ${e.note.replace(/\s*\n\s*/g, ' ')}` : ''}
           </Text>
         </View>
       </View>

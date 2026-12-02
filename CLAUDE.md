@@ -28,6 +28,11 @@ Main ideas:
     "Added" leaves returns out. Total returned ≤ the spend; deleting a spend deletes its returns; a spend's category change
     is copied to its returns. UI: "Returned" card + button on the spend's Entry page (`ReturnModal`), tag "Returned X" in lists.
     (`entries.purse_money_id` from v7 is a leftover of a dropped design: unused, not backed up.)
+- **Logs** (v9, `src/db/logs.ts`, table `logs`): one row per added / edited / deleted book entry, Perse entry (cash added /
+  removed, spend, returned), bank deposit / withdrawal, Kanks loan / payment, book and independent Perse. Written in the same
+  transaction as the change by `repo.ts` / `kanks.ts` (`writeLog`, `logEntry`, `logEntryEdit`), with names and amount copied,
+  so deleted things still read well. Any new write function should log too. `LogsScreen` (Home banner **Logs** button):
+  From / To day, search, chips All · Cash in · Cash out · Edited · Deleted · Returned. Logs are in the backup.
 - **Categories** (cash in / cash out, default + custom, can be hidden) with optional **sub-categories**.
 - **Managers** (bottom tab): Categories, **Firms**, **People**. Entries can optionally have a sub-category, a person and a firm.
   Typing a new person/firm name while adding an entry saves it into the manager straight away.
@@ -54,7 +59,12 @@ Main ideas:
 ## Screens (navigation in `src/App.tsx`, params in `src/navigation/types.ts`)
 
 - Bottom tabs (custom `src/components/TabBar.tsx`, raised **+ Add** in the middle): **Home · Managers · (Add) · Bank · Settings**.
-- Home (`HomeScreen.tsx`): banner, tiles **Cash in · Cash out · Books · Perse**, This month card, the **one most recently used book**
+- Home (`HomeScreen.tsx`): banner, tiles **Cash in · Cash out · Books · Perse** (Cash in / Cash out open `BookCashModal`:
+  no books → "Create at least one book"; else `EntryForm pickBook`: book first from `BookPicker` (10 most recent as pills +
+  "All books" search list, nothing picked by default), then amount, category, sub-category, person, firm, notes),
+  This month card = `MonthCard` (all books, this month); its month pill opens `MonthsScreen` (last 5 months, From / To month
+  picker) → `MonthBooks` (that month's books, `booksInPeriod`) → `Book` with `month` param (entries / totals of that month only,
+  "Nov 2026 ✕" pill clears it). Month helpers in `utils/month.ts` ('YYYY-MM', local time). This month card, the **one most recently used book**
   and the **one Perse money was last added to** (`byRecent` in repo), recent transactions. Header right: **Kanks** button.
   (No "Spending categories" strip, no "New book +" / "See all" links: removed on purpose.)
 - `BooksScreen` (all books, floating **+** → `BookForm`), `PettyListScreen` (all independent Perse, stack screen `PettyList`),
@@ -74,16 +84,16 @@ Main ideas:
   The PDF uses standard Helvetica, so only Latin text prints (other characters become "?").
 - **App icon and splash** come from `design/`: `make_icons.py` turns `app-icon-source.png` (white logo on yellow) into the Android
   `mipmap-*` icons; `make_splash.py` turns `src/assets/logo.png` (the "Zaimspend" wordmark) into `drawable-*/splash_icon.png`
-  and the website line `splash_url.png` (www.zaheem.is-a.dev). Splash = wordmark in the middle, website at the bottom, no icon:
+  and the website line `splash_url.png` (www.zaheem.is-a.dev). Native splash = background + website at the bottom only (no logo, Android 12+ uses the empty icon `drawable/splash_empty.xml`; `splash_icon` is no longer used):
   `res/drawable/splash_background.xml`, themes in `res/values/styles.xml` and `res/values-v31/styles.xml` (Android 12+ system
-  splash, website as `windowSplashScreenBrandingImage`), and `SplashView` in `App.tsx` (same layout, shown while the database opens). Resource changes need a rebuild.
+  splash, website as `windowSplashScreenBrandingImage`), then the JS **animated splash** `components/AnimatedSplash.tsx` (Lottie, `lottie-react-native`, file `src/assets/lottie/zaimspend_logo_reveal.json`, same background + website line) plays once over the app and fades out when it has finished and the database is open. Resource changes need a rebuild.
 - Shared `SearchBar` + `matches()` in `components/ui.tsx` (Books, Perse, Categories, Kanks, Firms/People lists).
 - Colours/spacing in `src/theme.ts` (orange brand, green = cash in, red = cash out, purple = Kanks).
 
 ## Data layer (`src/db`)
 
-- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 8`**.
-  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`.
+- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 9`**.
+  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`, v9 `logs` (+ `backfillLogs` for older data / backups without logs).
   To change the schema: bump the version and add an `if (current < N)` step (use `CREATE … IF NOT EXISTS` / `addColumnIfMissing`).
 - `repo.ts`: books, Perse, bank, categories, sub-categories, entries (`ENTRY_SELECT` joins category/sub/person/firm names),
   dashboard queries, backup export/replace. `listEntriesFor('firm_id' | 'person_id', id)`.

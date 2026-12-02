@@ -6,6 +6,7 @@ import { useLiveQuery, useStore } from '../store/useStore';
 import { Card, Empty, matches, Screen, SearchBar } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { BookCard } from './HomeScreen';
+import { NewBookModal } from '../components/NewBookModal';
 import { colors, radius, shadow } from '../theme';
 import { formatMoney } from '../utils/money';
 import type { RootScreenProps } from '../navigation/types';
@@ -16,6 +17,7 @@ export function BooksScreen({ navigation }: RootScreenProps<'Books'>) {
   const books = useLiveQuery(() => listBooks());
   const insets = useSafeAreaInsets();
   const [q, setQ] = useState('');
+  const [adding, setAdding] = useState(false);
   const all = byRecent(books ?? []);
   const list = all.filter(b => matches(b.name, q));
   const balance = all.reduce((t, b) => t + b.balance, 0);
@@ -53,11 +55,12 @@ export function BooksScreen({ navigation }: RootScreenProps<'Books'>) {
       </Screen>
 
       <Pressable
-        onPress={() => navigation.navigate('BookForm')}
+        onPress={() => setAdding(true)}
         accessibilityLabel="New book"
         style={({ pressed }) => [s.fab, { bottom: 24 + insets.bottom }, pressed && { opacity: 0.85 }]}>
         <Icon name="plus" size={28} color="#FFFFFF" strokeWidth={2.8} />
       </Pressable>
+      <NewBookModal visible={adding} onClose={() => setAdding(false)} />
     </View>
   );
 }

@@ -41,7 +41,10 @@ import { KankPersonScreen } from './screens/KankPersonScreen';
 import { KankPersonFormScreen } from './screens/KankPersonFormScreen';
 import { KankTxnScreen } from './screens/KankTxnScreen';
 import { KankExtrasScreen } from './screens/KankExtrasScreen';
+import { MonthBooksScreen, MonthsScreen } from './screens/MonthsScreen';
+import { LogsScreen } from './screens/LogsScreen';
 import { Icon } from './components/Icon';
+import { AnimatedSplash } from './components/AnimatedSplash';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<TabParamList>();
@@ -65,16 +68,6 @@ const theme = {
   ...DefaultTheme,
   colors: { ...DefaultTheme.colors, primary: colors.primary, background: colors.bg, card: colors.card, text: colors.text },
 };
-
-/** Same layout as the native splash (res/drawable/splash_background.xml): wordmark in the middle, website at the bottom. */
-function SplashView() {
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
-      <Image source={require('./assets/logo.png')} style={{ width: 175, height: 58 }} resizeMode="contain" />
-      <Text style={{ position: 'absolute', bottom: 54, fontSize: 14, color: colors.sub }}>www.zaheem.is-a.dev</Text>
-    </View>
-  );
-}
 
 function HeaderLogo() {
   return <Image source={require('./assets/logo.png')} style={{ width: 150, height: 50 }} resizeMode="contain" />;
@@ -158,6 +151,8 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [needsBank, setNeedsBank] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [animDone, setAnimDone] = useState(false);
+  const [splashGone, setSplashGone] = useState(false);
 
   useEffect(() => {
     initDb()
@@ -174,53 +169,73 @@ export default function App() {
 
   useIncomingBackupFiles(ready);
 
+  // The animated splash plays once, then fades out when the database is open too.
+  const splash = splashGone ? null : (
+    <AnimatedSplash
+      onAnimationDone={() => setAnimDone(true)}
+      hide={animDone && (ready || !!error)}
+      onHidden={() => setSplashGone(true)}
+    />
+  );
+
+  let content: React.ReactNode = null;
   if (error) {
-    return (
+    content = (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
         <Text style={{ color: colors.danger, fontWeight: '700' }}>Could not open the database</Text>
         <Text style={{ color: colors.sub, marginTop: 8 }}>{error}</Text>
       </View>
     );
+  } else if (ready) {
+    content = (
+      <SafeAreaProvider>
+        <StatusBar barStyle="dark-content" />
+        <NavigationContainer ref={navigationRef} linking={linking} theme={theme}>
+          <Stack.Navigator
+            initialRouteName={needsBank ? 'BankSetup' : 'Tabs'}
+            screenOptions={{
+              headerTitleStyle: { fontWeight: '800' },
+              headerStyle: { backgroundColor: colors.bg },
+              headerShadowVisible: false,
+              headerTintColor: colors.text,
+              contentStyle: { backgroundColor: colors.bg },
+            }}>
+            <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
+            <Stack.Screen name="BankSetup" component={BankSetupScreen} options={{ title: 'Welcome' }} />
+            <Stack.Screen name="Books" component={BooksScreen} options={{ title: 'Books' }} />
+            <Stack.Screen name="PettyList" component={PettyListScreen} options={{ title: 'Perse' }} />
+            <Stack.Screen name="Parties" component={PartiesScreen} />
+            <Stack.Screen name="Party" component={PartyScreen} />
+            <Stack.Screen name="PartyForm" component={PartyFormScreen} />
+            <Stack.Screen name="Book" component={BookScreen} options={{ title: 'Book' }} />
+            <Stack.Screen name="Months" component={MonthsScreen} options={{ title: 'Months' }} />
+            <Stack.Screen name="MonthBooks" component={MonthBooksScreen} options={{ title: 'Month' }} />
+            <Stack.Screen name="Logs" component={LogsScreen} options={{ title: 'Logs' }} />
+            <Stack.Screen name="Petty" component={PettyScreen} options={{ title: 'Perse' }} />
+            <Stack.Screen name="BookForm" component={BookFormScreen} options={{ title: 'Book' }} />
+            <Stack.Screen name="PettyForm" component={PettyFormScreen} options={{ title: 'Perse' }} />
+            <Stack.Screen name="Entry" component={EntryScreen} options={{ title: 'Entry' }} />
+            <Stack.Screen name="QuickEntry" component={QuickEntryScreen} options={{ title: 'Quick entry' }} />
+            <Stack.Screen name="Categories" component={CategoriesScreen} options={{ title: 'Categories' }} />
+            <Stack.Screen name="Backup" component={BackupScreen} options={{ title: 'Backup & restore' }} />
+            <Stack.Screen name="Kanks" component={KanksScreen} options={{ title: 'Kanks' }} />
+            <Stack.Screen name="Report" component={ReportScreen} options={{ title: 'Report' }} />
+            <Stack.Screen name="KanksReport" component={KanksReportScreen} options={{ title: 'Kanks report' }} />
+            <Stack.Screen name="KankPerson" component={KankPersonScreen} options={{ title: 'Kanks' }} />
+            <Stack.Screen name="KankExtras" component={KankExtrasScreen} options={{ title: 'Extra payments' }} />
+            <Stack.Screen name="KankPersonForm" component={KankPersonFormScreen} options={{ title: 'Person' }} />
+            <Stack.Screen name="KankTxn" component={KankTxnScreen} options={{ title: 'Kanks' }} />
+          </Stack.Navigator>
+        </NavigationContainer>
+      </SafeAreaProvider>
+    );
   }
-  if (!ready) return <SplashView />;
 
+  // The splash keeps the same place in the tree, so it keeps playing while the database opens.
   return (
-    <SafeAreaProvider>
-      <StatusBar barStyle="dark-content" />
-      <NavigationContainer ref={navigationRef} linking={linking} theme={theme}>
-        <Stack.Navigator
-          initialRouteName={needsBank ? 'BankSetup' : 'Tabs'}
-          screenOptions={{
-            headerTitleStyle: { fontWeight: '800' },
-            headerStyle: { backgroundColor: colors.bg },
-            headerShadowVisible: false,
-            headerTintColor: colors.text,
-            contentStyle: { backgroundColor: colors.bg },
-          }}>
-          <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
-          <Stack.Screen name="BankSetup" component={BankSetupScreen} options={{ title: 'Welcome' }} />
-          <Stack.Screen name="Books" component={BooksScreen} options={{ title: 'Books' }} />
-          <Stack.Screen name="PettyList" component={PettyListScreen} options={{ title: 'Perse' }} />
-          <Stack.Screen name="Parties" component={PartiesScreen} />
-          <Stack.Screen name="Party" component={PartyScreen} />
-          <Stack.Screen name="PartyForm" component={PartyFormScreen} />
-          <Stack.Screen name="Book" component={BookScreen} options={{ title: 'Book' }} />
-          <Stack.Screen name="Petty" component={PettyScreen} options={{ title: 'Perse' }} />
-          <Stack.Screen name="BookForm" component={BookFormScreen} options={{ title: 'Book' }} />
-          <Stack.Screen name="PettyForm" component={PettyFormScreen} options={{ title: 'Perse' }} />
-          <Stack.Screen name="Entry" component={EntryScreen} options={{ title: 'Entry' }} />
-          <Stack.Screen name="QuickEntry" component={QuickEntryScreen} options={{ title: 'Quick entry' }} />
-          <Stack.Screen name="Categories" component={CategoriesScreen} options={{ title: 'Categories' }} />
-          <Stack.Screen name="Backup" component={BackupScreen} options={{ title: 'Backup & restore' }} />
-          <Stack.Screen name="Kanks" component={KanksScreen} options={{ title: 'Kanks' }} />
-          <Stack.Screen name="Report" component={ReportScreen} options={{ title: 'Report' }} />
-          <Stack.Screen name="KanksReport" component={KanksReportScreen} options={{ title: 'Kanks report' }} />
-          <Stack.Screen name="KankPerson" component={KankPersonScreen} options={{ title: 'Kanks' }} />
-          <Stack.Screen name="KankExtras" component={KankExtrasScreen} options={{ title: 'Extra payments' }} />
-          <Stack.Screen name="KankPersonForm" component={KankPersonFormScreen} options={{ title: 'Person' }} />
-          <Stack.Screen name="KankTxn" component={KankTxnScreen} options={{ title: 'Kanks' }} />
-        </Stack.Navigator>
-      </NavigationContainer>
-    </SafeAreaProvider>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {content}
+      {splash}
+    </View>
   );
 }

@@ -16,6 +16,7 @@ import {
 import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
 import { CategoryPicker, SubcategoryPicker } from './CategoryPicker';
 import { PartyPicker } from './PartyPicker';
+import { BookPicker } from './BookPicker';
 import { Button, Chip } from './ui';
 import { Icon } from './Icon';
 import { colors, radius } from '../theme';
@@ -32,6 +33,7 @@ export function EntryForm({
   editId,
   initialAmount,
   allowLedgerPick,
+  pickBook,
   onDone,
   onCancel,
 }: {
@@ -40,6 +42,8 @@ export function EntryForm({
   editId?: string;
   initialAmount?: string;
   allowLedgerPick?: boolean;
+  /** Home Cash in / Cash out pop-up: pick a book first (nothing picked by default); the type is fixed. */
+  pickBook?: boolean;
   onDone: () => void;
   onCancel?: () => void;
 }) {
@@ -107,7 +111,7 @@ export function EntryForm({
 
   const save = async () => {
     if (!ledger) {
-      setError('Choose where this goes');
+      setError(pickBook ? 'Pick a book' : 'Choose where this goes');
       return;
     }
     if (!parsed) {
@@ -162,6 +166,19 @@ export function EntryForm({
 
   return (
     <View>
+      {pickBook && !isEdit ? (
+        <View style={{ marginBottom: 14 }}>
+          <Text style={s.label}>Book</Text>
+          <BookPicker
+            value={ledger?.kind === 'book' ? ledger.id : null}
+            onChange={id => {
+              setLedger({ kind: 'book', id });
+              setError(null);
+            }}
+          />
+        </View>
+      ) : null}
+
       {allowLedgerPick && !isEdit ? (
         <>
           <Text style={s.label}>Add to</Text>
@@ -182,7 +199,7 @@ export function EntryForm({
         </>
       ) : null}
 
-      {!isEdit ? (
+      {pickBook && !isEdit ? null : !isEdit ? (
         <View style={s.segment}>
           {(['in', 'out'] as EntryType[]).map(t => {
             const on = type === t;
@@ -222,7 +239,7 @@ export function EntryForm({
           placeholder="0"
           placeholderTextColor={colors.faint}
           keyboardType="decimal-pad"
-          autoFocus={!isEdit}
+          autoFocus={!isEdit && !pickBook}
           selectTextOnFocus
           style={[s.amount, { color: accent }]}
           returnKeyType="done"
@@ -299,13 +316,16 @@ export function EntryForm({
         </View>
       ) : null}
 
+      <Text style={[s.label, { marginTop: 10 }]}>Notes (optional)</Text>
       <TextInput
         value={note}
         onChangeText={setNote}
-        placeholder="Note (optional)"
+        placeholder="Write anything about this entry. New lines are kept."
         placeholderTextColor={colors.faint}
-        style={s.note}
-        returnKeyType="done"
+        style={[s.note, s.notes]}
+        multiline
+        textAlignVertical="top"
+        maxLength={2000}
       />
 
       {error ? <Text style={s.error}>{error}</Text> : null}
@@ -313,7 +333,7 @@ export function EntryForm({
       <View style={{ flexDirection: 'row', marginTop: 14 }}>
         {onCancel ? <Button title="Cancel" kind="ghost" onPress={onCancel} style={{ flex: 1, marginRight: 8 }} /> : null}
         <Button
-          title={isEdit ? 'Save changes' : `Save ${labels[type].toLowerCase()}`}
+          title={isEdit ? 'Save changes' : pickBook ? labels[type] : `Save ${labels[type].toLowerCase()}`}
           icon="check"
           color={accent}
           onPress={save}
@@ -382,5 +402,6 @@ const s = StyleSheet.create({
     fontSize: 15,
     color: colors.text,
   },
+  notes: { marginTop: 0, minHeight: 96, maxHeight: 220, lineHeight: 21 },
   error: { color: colors.danger, marginTop: 8, fontWeight: '600' },
 });

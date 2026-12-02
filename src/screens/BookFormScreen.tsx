@@ -80,7 +80,14 @@ export function BookFormScreen({ route, navigation }: RootScreenProps<'BookForm'
           </Text>
         ) : null}
         {error ? <Text style={{ color: colors.danger, marginBottom: 8 }}>{error}</Text> : null}
-        <Button title={id ? 'Save' : 'Create book'} icon="check" onPress={save} loading={saving} disabled={!name.trim()} />
+        <Button
+          title={id ? 'Save' : 'Create book'}
+          icon="check"
+          color={id ? undefined : colors.cashIn}
+          onPress={save}
+          loading={saving}
+          disabled={!name.trim()}
+        />
       </Card>
       {id ? <Button title="Delete book" icon="trash" kind="danger" onPress={remove} /> : null}
     </Screen>

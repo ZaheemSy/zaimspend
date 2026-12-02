@@ -11,6 +11,7 @@
  * Kanks are separate from the books, Perse and bank: they never change those balances.
  */
 import { Executor, query, transaction } from './database';
+import { writeLog } from './logs';
 import { uuid } from '../utils/id';
 import { nowISO } from '../utils/date';
 
@@ -304,6 +305,8 @@ export async function updateKankPerson(id: string, input: { name: string; phone?
 /** Deletes the person with all their loans and payments. Book / Perse entries keep their amounts, without the person. */
 export async function deleteKankPerson(id: string): Promise<void> {
   await transaction(async tx => {
+    const txns = await tx.execute('SELECT id FROM kank_txns WHERE person_id = ? AND extra_of IS NULL ORDER BY at', [id]);
+    for (const r of txns.rows ?? []) await logKankTxn(tx, r.id, 'deleted', { detail: 'The person was deleted' });
     await tx.execute('UPDATE entries SET person_id = NULL, updated_at = ? WHERE person_id = ?', [nowISO(), id]);
     await tx.execute(
       'DELETE FROM kank_allocs WHERE payment_id IN (SELECT id FROM kank_txns WHERE person_id = ?) OR loan_id IN (SELECT id FROM kank_txns WHERE person_id = ?)',
@@ -366,6 +369,37 @@ async function writeAllocations(tx: Executor, paymentId: string, personId: strin
   }
 }
 
+/** Log line for a Kanks loan / payment (read from the table, so call it before a delete / after a write). */
+async function logKankTxn(
+  tx: Executor,
+  id: string,
+  action: 'added' | 'edited' | 'deleted',
+  extra: { oldAmount?: number | null; detail?: string | null } = {},
+) {
+  const r = await tx.execute(
+    'SELECT k.*, p.name AS p_name FROM kank_txns k LEFT JOIN kank_people p ON p.id = k.person_id WHERE k.id = ?',
+    [id],
+  );
+  const k = r.rows?.[0];
+  if (!k) return;
+  // Money out: I lent, or I paid back what I borrowed.
+  const out = (k.kind === 'loan') === (k.dir === 'lent');
+  await writeLog(tx, {
+    action,
+    what: k.kind === 'loan' ? 'loan' : 'payment',
+    placeKind: 'kank',
+    placeId: k.person_id,
+    placeName: k.p_name ?? null,
+    type: out ? 'out' : 'in',
+    amount: Number(k.amount),
+    category: k.kind === 'loan' ? (k.dir === 'lent' ? 'I gave' : 'I took') : k.dir === 'lent' ? 'Paid to me' : 'I paid',
+    note: k.note ?? null,
+    refId: k.id,
+    refAt: k.at,
+    ...extra,
+  });
+}
+
 function checkAmount(amount: number) {
   if (!Number.isInteger(amount) || amount <= 0) throw new Error('Enter an amount');
 }
@@ -395,6 +429,7 @@ export async function addKankTxn(input: KankTxnInput): Promise<{ id: string; per
     );
     await writeAllocations(tx, id, personId, input);
     await syncExtras(tx, personId);
+    await logKankTxn(tx, id, 'added');
   });
   return { id, personId };
 }
@@ -434,6 +469,15 @@ export async function updateKankTxn(
       });
     }
     await syncExtras(tx, cur.personId);
+    const changes: string[] = [];
+    if (cur.at.slice(0, 10) !== input.at.slice(0, 10)) changes.push('Date changed');
+    if ((cur.note ?? '') !== (input.note?.trim() || '')) changes.push('Note changed');
+    if (cur.amount !== input.amount || changes.length) {
+      await logKankTxn(tx, id, 'edited', {
+        oldAmount: cur.amount !== input.amount ? cur.amount : null,
+        detail: changes.join('\n') || null,
+      });
+    }
   });
 }
 
@@ -443,6 +487,7 @@ export async function deleteKankTxn(id: string): Promise<void> {
   if (!cur) return;
   if (cur.extraOf) throw new Error(EXTRA_LOCKED);
   await transaction(async tx => {
+    await logKankTxn(tx, id, 'deleted');
     await tx.execute('DELETE FROM kank_allocs WHERE payment_id = ? OR loan_id = ?', [id, id]);
     await tx.execute('DELETE FROM kank_txns WHERE id = ?', [id]);
     await syncExtras(tx, cur.personId);

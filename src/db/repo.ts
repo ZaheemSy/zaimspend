@@ -1,4 +1,5 @@
 import {
+  backfillLogs,
   CategoryKind,
   Executor,
   MAIN_BANK_ID,
@@ -10,8 +11,9 @@ import {
   transaction,
 } from './database';
 import { uuid } from '../utils/id';
-import { nowISO, startOfDay } from '../utils/date';
+import { formatDate, nowISO, startOfDay } from '../utils/date';
 import { formatPlain } from '../utils/money';
+import { entrySnap, logEntry, logEntryEdit, writeLog } from './logs';
 
 // ---------- Types ----------
 
@@ -239,11 +241,23 @@ export async function setupBank(input: { name: string; amount: number }): Promis
     ]);
     await tx.execute('UPDATE bank_accounts SET name = ? WHERE id = ?', [input.name.trim() || 'Main account', MAIN_BANK_ID]);
     if (input.amount > 0) {
+      const tid = uuid();
       await tx.execute(
         `INSERT INTO bank_txns (id, account_id, type, kind, amount, note, at, link_id, created_at)
          VALUES (?, ?, 'in', 'opening', ?, 'Opening balance', ?, NULL, ?)`,
-        [uuid(), MAIN_BANK_ID, input.amount, now, now],
+        [tid, MAIN_BANK_ID, input.amount, now, now],
       );
+      await writeLog(tx, {
+        action: 'added',
+        what: 'opening',
+        placeKind: 'bank',
+        placeId: MAIN_BANK_ID,
+        placeName: input.name.trim() || 'Main account',
+        type: 'in',
+        amount: input.amount,
+        refId: tid,
+        refAt: now,
+      });
     }
     await tx.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('bank_setup', '1')");
   });
@@ -256,20 +270,37 @@ export async function renameBank(name: string): Promise<void> {
 /** Direct deposit / withdrawal on the bank (not through a book). */
 export async function addBankTxn(input: { type: EntryType; amount: number; note?: string }): Promise<void> {
   const now = nowISO();
-  await run(
-    `INSERT INTO bank_txns (id, account_id, type, kind, amount, note, at, link_id, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
-    [
-      uuid(),
-      MAIN_BANK_ID,
-      input.type,
-      input.type === 'in' ? 'deposit' : 'withdraw',
-      input.amount,
-      input.note?.trim() || null,
-      now,
-      now,
-    ],
+  const id = uuid();
+  const note = input.note?.trim() || null;
+  await transaction(async tx => {
+    await tx.execute(
+      `INSERT INTO bank_txns (id, account_id, type, kind, amount, note, at, link_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+      [id, MAIN_BANK_ID, input.type, input.type === 'in' ? 'deposit' : 'withdraw', input.amount, note, now, now],
+    );
+    await logBankTxn(tx, id, 'added');
+  });
+}
+
+async function logBankTxn(tx: Executor, id: string, action: 'added' | 'deleted') {
+  const r = await tx.execute(
+    'SELECT t.*, a.name AS acc_name FROM bank_txns t LEFT JOIN bank_accounts a ON a.id = t.account_id WHERE t.id = ?',
+    [id],
   );
+  const t = r.rows?.[0];
+  if (!t) return;
+  await writeLog(tx, {
+    action,
+    what: t.kind === 'opening' ? 'opening' : t.kind === 'deposit' ? 'deposit' : 'withdraw',
+    placeKind: 'bank',
+    placeId: t.account_id,
+    placeName: t.acc_name ?? 'Main account',
+    type: t.type === 'in' ? 'in' : 'out',
+    amount: Number(t.amount),
+    note: t.note ?? null,
+    refId: t.id,
+    refAt: t.at,
+  });
 }
 
 /** Deleting a private Perse funding also removes the Perse-in it created. */
@@ -277,6 +308,9 @@ export async function deleteBankTxn(id: string): Promise<void> {
   await transaction(async tx => {
     const res = await tx.execute('SELECT link_id FROM bank_txns WHERE id = ?', [id]);
     const link = res.rows?.[0]?.link_id;
+    const linked = link ? await entrySnap(tx, link) : null;
+    if (linked) await logEntry(tx, linked, 'deleted', { detail: 'Deleted from the bank page' });
+    else await logBankTxn(tx, id, 'deleted');
     if (link) await tx.execute('DELETE FROM entries WHERE id = ?', [link]);
     await tx.execute('DELETE FROM bank_txns WHERE id = ?', [id]);
   });
@@ -376,6 +410,7 @@ export async function createBook(name: string): Promise<string> {
       `${n} Perse`,
       now,
     ]);
+    await writeLog(tx, { action: 'added', what: 'book', placeKind: 'book', placeId: id, placeName: n, refId: id, refAt: now });
   });
   return id;
 }
@@ -384,6 +419,18 @@ export async function renameBook(id: string, name: string): Promise<void> {
   const n = name.trim();
   if (!n) throw new Error('Give the book a name');
   await transaction(async tx => {
+    const old = (await tx.execute('SELECT name FROM books WHERE id = ?', [id])).rows?.[0]?.name;
+    if (old != null && old !== n) {
+      await writeLog(tx, {
+        action: 'edited',
+        what: 'book',
+        placeKind: 'book',
+        placeId: id,
+        placeName: n,
+        detail: `Name: ${old} → ${n}`,
+        refId: id,
+      });
+    }
     await tx.execute('UPDATE books SET name = ? WHERE id = ?', [n, id]);
     await tx.execute('UPDATE petty_wallets SET name = ? WHERE book_id = ?', [`${n} Perse`, id]);
   });
@@ -392,6 +439,24 @@ export async function renameBook(id: string, name: string): Promise<void> {
 /** Removes the book, its entries, its Perse and the Perse entries. */
 export async function deleteBook(id: string): Promise<void> {
   await transaction(async tx => {
+    const b = (
+      await tx.execute(
+        `SELECT name, (SELECT COUNT(*) FROM entries WHERE ledger_kind = 'book' AND ledger_id = books.id) AS n
+         FROM books WHERE id = ?`,
+        [id],
+      )
+    ).rows?.[0];
+    if (b) {
+      await writeLog(tx, {
+        action: 'deleted',
+        what: 'book',
+        placeKind: 'book',
+        placeId: id,
+        placeName: b.name,
+        detail: `With its ${Number(b.n)} entr${Number(b.n) === 1 ? 'y' : 'ies'} and its Perse`,
+        refId: id,
+      });
+    }
     await tx.execute(
       "DELETE FROM entries WHERE ledger_kind = 'petty' AND ledger_id IN (SELECT id FROM petty_wallets WHERE book_id = ?)",
       [id],
@@ -461,14 +526,32 @@ export async function createPrivatePetty(name: string): Promise<string> {
   const n = name.trim();
   if (!n) throw new Error('Give the Perse a name');
   const id = uuid();
-  await run('INSERT INTO petty_wallets (id, book_id, name, created_at) VALUES (?, NULL, ?, ?)', [id, n, nowISO()]);
+  const now = nowISO();
+  await transaction(async tx => {
+    await tx.execute('INSERT INTO petty_wallets (id, book_id, name, created_at) VALUES (?, NULL, ?, ?)', [id, n, now]);
+    await writeLog(tx, { action: 'added', what: 'perse', placeKind: 'petty', placeId: id, placeName: n, refId: id, refAt: now });
+  });
   return id;
 }
 
 export async function renamePrivatePetty(id: string, name: string): Promise<void> {
   const n = name.trim();
   if (!n) throw new Error('Give the Perse a name');
-  await run('UPDATE petty_wallets SET name = ? WHERE id = ? AND book_id IS NULL', [n, id]);
+  await transaction(async tx => {
+    const old = (await tx.execute('SELECT name FROM petty_wallets WHERE id = ? AND book_id IS NULL', [id])).rows?.[0]?.name;
+    if (old != null && old !== n) {
+      await writeLog(tx, {
+        action: 'edited',
+        what: 'perse',
+        placeKind: 'petty',
+        placeId: id,
+        placeName: n,
+        detail: `Name: ${old} → ${n}`,
+        refId: id,
+      });
+    }
+    await tx.execute('UPDATE petty_wallets SET name = ? WHERE id = ? AND book_id IS NULL', [n, id]);
+  });
 }
 
 /**
@@ -477,6 +560,24 @@ export async function renamePrivatePetty(id: string, name: string): Promise<void
  */
 export async function deletePrivatePetty(id: string): Promise<void> {
   await transaction(async tx => {
+    const p = (
+      await tx.execute(
+        `SELECT name, (SELECT COUNT(*) FROM entries WHERE ledger_kind = 'petty' AND ledger_id = petty_wallets.id) AS n
+         FROM petty_wallets WHERE id = ? AND book_id IS NULL`,
+        [id],
+      )
+    ).rows?.[0];
+    if (p) {
+      await writeLog(tx, {
+        action: 'deleted',
+        what: 'perse',
+        placeKind: 'petty',
+        placeId: id,
+        placeName: p.name,
+        detail: `With its ${Number(p.n)} entr${Number(p.n) === 1 ? 'y' : 'ies'}`,
+        refId: id,
+      });
+    }
     await tx.execute(
       "DELETE FROM bank_txns WHERE id IN (SELECT link_id FROM entries WHERE ledger_kind = 'petty' AND ledger_id = ? AND link_id IS NOT NULL)",
       [id],
@@ -796,6 +897,8 @@ export async function addEntry(input: NewEntry): Promise<string> {
         now,
       ],
     );
+    const snap = await entrySnap(tx, id);
+    if (snap) await logEntry(tx, snap, 'added');
   });
   return id;
 }
@@ -821,6 +924,7 @@ export async function updateEntry(
   if (!e) return;
   const now = nowISO();
   await transaction(async tx => {
+    const before = await entrySnap(tx, id);
     // Returns: a spend can't be made smaller than what was returned; a return can't be more than its spend.
     if (patch.amount !== undefined && e.ledgerKind === 'petty') {
       if (e.type === 'out' && !e.source) {
@@ -878,6 +982,8 @@ export async function updateEntry(
       await tx.execute('UPDATE entries SET amount = ?, updated_at = ? WHERE id = ?', [patch.amount, now, e.linkId]);
       await tx.execute('UPDATE bank_txns SET amount = ? WHERE id = ?', [patch.amount, e.linkId]);
     }
+    const after = await entrySnap(tx, id);
+    if (before && after) await logEntryEdit(tx, before, after);
   });
 }
 
@@ -885,6 +991,20 @@ export async function updateEntry(
 export async function deleteEntry(id: string): Promise<void> {
   const e = await getEntry(id);
   await transaction(async tx => {
+    // Log it before it is gone: a book's "Perse" line is logged as the Perse side (where it was added).
+    const linked = e?.ledgerKind === 'book' && e.linkId ? await entrySnap(tx, e.linkId) : null;
+    const snap = linked ?? (await entrySnap(tx, id));
+    if (snap) {
+      const returned = e?.ledgerKind === 'petty' && e.type === 'out' ? await returnedTotal(tx, id) : 0;
+      await logEntry(tx, snap, 'deleted', {
+        detail: [
+          linked && e?.ledgerKind === 'book' ? 'Deleted from the book' : null,
+          returned > 0 ? `Its returns (${formatPlain(returned)}) were deleted too` : null,
+        ]
+          .filter(Boolean)
+          .join('\n') || null,
+      });
+    }
     if (e?.ledgerKind === 'petty' && e.type === 'in') await guardPerse(tx, e.ledgerId, -e.amount, 'added');
     if (e?.ledgerKind === 'petty' && e.type === 'out') await tx.execute('DELETE FROM entries WHERE return_of = ?', [id]);
     else if (e?.ledgerKind === 'book' && e.linkId) {
@@ -959,6 +1079,8 @@ export async function addReturn(input: { spendId: string; amount: number; at?: s
         now,
       ],
     );
+    const snap = await entrySnap(tx, id);
+    if (snap) await logEntry(tx, snap, 'added', { detail: `For the spend of ${formatPlain(spend.amount)} on ${formatDate(spend.at)}` });
   });
   return id;
 }
@@ -986,6 +1108,8 @@ export interface EntryFilter {
   /** undefined = any, null = uncategorized, string = that category */
   categoryId?: string | null;
   from?: string;
+  /** Only entries before this time. */
+  to?: string;
   limit?: number;
 }
 
@@ -1002,6 +1126,10 @@ export async function listEntries(ref: LedgerRef, f: EntryFilter = {}): Promise<
     where.push('e.at >= ?');
     params.push(f.from);
   }
+  if (f.to) {
+    where.push('e.at < ?');
+    params.push(f.to);
+  }
   if (f.categoryId === null) {
     where.push('e.category_id IS NULL');
   } else if (typeof f.categoryId === 'string') {
@@ -1013,7 +1141,12 @@ export async function listEntries(ref: LedgerRef, f: EntryFilter = {}): Promise<
   return rows.map(toEntry);
 }
 
-export async function categoryBreakdown(ref: LedgerRef, type: EntryType, from?: string): Promise<BreakdownRow[]> {
+export async function categoryBreakdown(
+  ref: LedgerRef,
+  type: EntryType,
+  from?: string,
+  to?: string,
+): Promise<BreakdownRow[]> {
   const where: string[] = ['e.ledger_kind = ?', 'e.ledger_id = ?'];
   const params: any[] = [ref.kind, ref.id];
   if (ref.kind === 'petty' && type === 'out') {
@@ -1028,6 +1161,10 @@ export async function categoryBreakdown(ref: LedgerRef, type: EntryType, from?: 
   if (from) {
     where.push('e.at >= ?');
     params.push(from);
+  }
+  if (to) {
+    where.push('e.at < ?');
+    params.push(to);
   }
   const rows = await query(
     `SELECT e.category_id AS cid, c.name AS name, c.icon AS icon, c.color AS color,
@@ -1068,6 +1205,8 @@ export interface DataSnapshot {
   /** Added in schema v4. */
   subcategories?: any[];
   firms?: any[];
+  /** Added in schema v9; a backup without it gets logs made from its data. */
+  logs?: any[];
 }
 
 const COLUMNS = {
@@ -1099,6 +1238,23 @@ const COLUMNS = {
     'updated_at',
     'return_of',
   ],
+  logs: [
+    'id',
+    'at',
+    'action',
+    'what',
+    'place_kind',
+    'place_id',
+    'place_name',
+    'type',
+    'amount',
+    'old_amount',
+    'category',
+    'note',
+    'detail',
+    'ref_id',
+    'ref_at',
+  ],
 } as const;
 
 type TableName = keyof typeof COLUMNS;
@@ -1115,6 +1271,7 @@ const TABLES: TableName[] = [
   'entries',
   'kank_txns',
   'kank_allocs',
+  'logs',
 ];
 const META_KEYS = ['bank_setup', 'quick_ledger'];
 
@@ -1210,6 +1367,8 @@ export async function replaceAll(s: DataSnapshot): Promise<void> {
     for (const t of [...TABLES].reverse()) await tx.execute(`DELETE FROM ${t}`);
     for (const k of META_KEYS) await tx.execute('DELETE FROM meta WHERE key = ?', [k]);
     for (const t of TABLES) await insertRows(tx, t, (s as any)[t]);
+    // Backups made before logs existed: start the logs from what is in the backup.
+    if (!Array.isArray((s as any).logs)) await backfillLogs(tx);
     await tx.execute('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', ['currency', s.currency || 'AED']);
     for (const [k, v] of Object.entries(s.meta ?? {})) {
       if (v != null && META_KEYS.includes(k)) {
@@ -1231,6 +1390,43 @@ export async function hasAnyData(): Promise<boolean> {
 // ---------- Dashboard (across all books and Perse) ----------
 
 /** Cash in / cash out of all books since `from` (Perse is excluded so funding is not counted twice). */
+export interface BookPeriod {
+  id: string;
+  name: string;
+  totalIn: number;
+  totalOut: number;
+  count: number;
+}
+
+/** All books together between two times ([from, to)). */
+export async function booksTotals(from: string, to: string): Promise<{ totalIn: number; totalOut: number; count: number }> {
+  const r = await one(
+    `SELECT
+       COALESCE(SUM(CASE WHEN type = 'in' THEN amount END), 0) AS t_in,
+       COALESCE(SUM(CASE WHEN type = 'out' THEN amount END), 0) AS t_out,
+       COUNT(*) AS cnt
+     FROM entries WHERE ledger_kind = 'book' AND at >= ? AND at < ?`,
+    [from, to],
+  );
+  return { totalIn: Number(r.t_in ?? 0), totalOut: Number(r.t_out ?? 0), count: Number(r.cnt ?? 0) };
+}
+
+/** Each book that has entries between two times, with its totals there (biggest activity first). */
+export async function booksInPeriod(from: string, to: string): Promise<BookPeriod[]> {
+  const rows = await query(
+    `SELECT b.id, b.name,
+       COALESCE(SUM(CASE WHEN e.type = 'in' THEN e.amount END), 0) AS t_in,
+       COALESCE(SUM(CASE WHEN e.type = 'out' THEN e.amount END), 0) AS t_out,
+       COUNT(*) AS cnt
+     FROM entries e JOIN books b ON b.id = e.ledger_id
+     WHERE e.ledger_kind = 'book' AND e.at >= ? AND e.at < ?
+     GROUP BY b.id
+     ORDER BY (t_in + t_out) DESC, b.name`,
+    [from, to],
+  );
+  return rows.map(r => ({ id: r.id, name: r.name, totalIn: Number(r.t_in), totalOut: Number(r.t_out), count: Number(r.cnt) }));
+}
+
 export async function booksOverview(from?: string): Promise<{ totalIn: number; totalOut: number }> {
   const r = await one(
     `SELECT

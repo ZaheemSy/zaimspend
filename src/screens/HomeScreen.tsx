@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   Book,
   booksOverview,
+  EntryType,
   byRecent,
   listBooks,
   listPrivatePetties,
@@ -15,12 +16,18 @@ import { Card, Empty, Screen, SectionTitle } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { EntryRow } from '../components/EntryRow';
 import { PettyCard } from './PettyListScreen';
+import { BookCashModal } from '../components/BookCashModal';
+import { MonthCard } from '../components/MonthCard';
+import { NewBookModal } from '../components/NewBookModal';
 import { colors, radius, shadow } from '../theme';
 import { formatMoney } from '../utils/money';
 import { startOfMonth } from '../utils/date';
 import type { RootStackParamList } from '../navigation/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
+
+const HOME_ART = require('../assets/home-hero.png');
+
 
 const MONTHS = [
   'January',
@@ -45,12 +52,10 @@ export function HomeScreen() {
   const petties = useLiveQuery(() => listPrivatePetties());
   const month = useLiveQuery(() => booksOverview(monthStart), [monthStart]);
   const recent = useLiveQuery(() => listRecentEntries(6));
+  const [cash, setCash] = useState<EntryType | null>(null);
+  // "Create book" from the no-books pop-up: which pop-up (Cash in / Cash out) to go back to after
+  const [newBook, setNewBook] = useState<EntryType | null>(null);
 
-  const spentPct =
-    month && month.totalIn > 0
-      ? Math.min(100, Math.round((month.totalOut / month.totalIn) * 100))
-      : 0;
-  const net = month ? month.totalIn - month.totalOut : 0;
   const now = new Date();
 
   return (
@@ -63,10 +68,11 @@ export function HomeScreen() {
             Add cash in, cash out and see where your money goes.
           </Text>
           <Pressable
-            onPress={() => nav.navigate('QuickEntry')}
+            onPress={() => nav.navigate('Logs')}
             style={({ pressed }) => [s.bannerBtn, pressed && { opacity: 0.85 }]}
           >
-            <Text style={s.bannerBtnText}>Add entry</Text>
+            <Icon name="history" size={17} color={colors.text} strokeWidth={2.6} />
+            <Text style={[s.bannerBtnText, { marginLeft: 6 }]}>Logs</Text>
             <Icon
               name="chevron-right"
               size={18}
@@ -75,14 +81,8 @@ export function HomeScreen() {
             />
           </Pressable>
         </View>
-        {/* Cropped copy of presenter.png so the chart card is not cut off. To undo: use presenter.png with the old bannerArt style. */}
-        <View style={s.bannerArtBox}>
-          <Image
-            source={require('../assets/presenter-banner.png')}
-            style={s.bannerArt}
-            resizeMode="contain"
-          />
-        </View>
+        {/* Boy holding a chart card (cropped from "Smiling Boy Holding Rising Bar Chart"), pinned bottom right. */}
+        <Image source={HOME_ART} style={s.bannerArt} resizeMode="contain" />
       </View>
 
       {/* Quick actions */}
@@ -92,14 +92,14 @@ export function HomeScreen() {
           icon="arrow-down-left"
           color={colors.cashIn}
           bg={colors.cashInSoft}
-          onPress={() => nav.navigate('QuickEntry', { type: 'in' })}
+          onPress={() => setCash('in')}
         />
         <Tile
           label="Cash out"
           icon="arrow-up-right"
           color={colors.primary}
           bg={colors.primarySoft}
-          onPress={() => nav.navigate('QuickEntry', { type: 'out' })}
+          onPress={() => setCash('out')}
         />
         <Tile
           label="Books"
@@ -120,61 +120,22 @@ export function HomeScreen() {
       {/* This month */}
       <SectionTitle
         right={
-          <View style={s.monthPill}>
-            <Icon name="calendar" size={14} color={colors.sub} />
+          <Pressable
+            onPress={() => nav.navigate('Months')}
+            hitSlop={6}
+            accessibilityLabel="Other months"
+            style={({ pressed }) => [s.monthPill, pressed && { opacity: 0.75 }]}>
+            <Icon name="calendar" size={14} color={colors.primary} />
             <Text style={s.monthPillText}>
               {MONTHS[now.getMonth()].slice(0, 3)} {now.getFullYear()}
             </Text>
-          </View>
+            <Icon name="chevron-down" size={14} color={colors.primary} />
+          </Pressable>
         }
       >
         This month
       </SectionTitle>
-      <Card>
-        <View style={{ flexDirection: 'row' }}>
-          <MonthStat
-            icon="arrow-up-right"
-            iconColor={colors.primary}
-            label="Cash out"
-            value={formatMoney(month?.totalOut ?? 0, currency)}
-          />
-          <View style={s.divider} />
-          <MonthStat
-            icon="arrow-down-left"
-            iconColor={colors.cashIn}
-            label="Cash in"
-            value={formatMoney(month?.totalIn ?? 0, currency)}
-          />
-          <View style={s.divider} />
-          <MonthStat
-            icon="wallet"
-            iconColor={colors.blue}
-            label="Net"
-            value={formatMoney(net, currency)}
-            valueColor={net < 0 ? colors.cashOut : colors.cashIn}
-          />
-        </View>
-        <View style={s.progressRow}>
-          <View style={s.track}>
-            <View
-              style={[
-                s.fill,
-                {
-                  width: `${Math.max(
-                    spentPct,
-                    month && month.totalOut > 0 ? 3 : 0,
-                  )}%`,
-                },
-              ]}
-            />
-          </View>
-          <Text style={s.progressText}>
-            {month && month.totalIn > 0
-              ? `${spentPct}% of cash in`
-              : 'All books'}
-          </Text>
-        </View>
-      </Card>
+      <MonthCard totalIn={month?.totalIn ?? 0} totalOut={month?.totalOut ?? 0} currency={currency} />
 
       {/* Books: only the most recently used one (all of them are on the Books page) */}
       <SectionTitle>Books</SectionTitle>
@@ -243,6 +204,12 @@ export function HomeScreen() {
           </View>
         </>
       ) : null}
+      <BookCashModal type={cash} onClose={() => setCash(null)} onCreateBook={() => setNewBook(cash ?? 'out')} />
+      <NewBookModal
+        visible={!!newBook}
+        onClose={() => setNewBook(null)}
+        onCreated={() => setCash(newBook)} // back to the Cash in / Cash out pop-up it came from
+      />
     </Screen>
   );
 }
@@ -276,36 +243,6 @@ function Tile({
         {label}
       </Text>
     </Pressable>
-  );
-}
-
-function MonthStat({
-  icon,
-  iconColor,
-  label,
-  value,
-  valueColor = colors.text,
-}: {
-  icon: string;
-  iconColor: string;
-  label: string;
-  value: string;
-  valueColor?: string;
-}) {
-  return (
-    <View style={{ flex: 1 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Icon name={icon} size={15} color={iconColor} strokeWidth={2.6} />
-        <Text style={s.statLabel}>{label}</Text>
-      </View>
-      <Text
-        style={[s.statValue, { color: valueColor }]}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-      >
-        {value}
-      </Text>
-    </View>
   );
 }
 
@@ -385,7 +322,7 @@ function BookStat({
 const s = StyleSheet.create({
   banner: {
     flexDirection: 'row',
-    backgroundColor: colors.cream,
+    backgroundColor: '#FEF3CB', // same cream as the picture
     borderRadius: radius.lg,
     overflow: 'hidden',
     marginBottom: 14,
@@ -393,7 +330,7 @@ const s = StyleSheet.create({
     ...shadow,
   },
   bannerText: {
-    flex: 1.25,
+    width: '52%',
     padding: 18,
     paddingRight: 4,
     justifyContent: 'center',
@@ -426,17 +363,7 @@ const s = StyleSheet.create({
     color: colors.text,
     marginRight: 4,
   },
-  // old: bannerArt: { flex: 1, height: '100%', minHeight: 168, marginLeft: -24 },
-  bannerArtBox: { flex: 1, marginLeft: -8 },
-  bannerArt: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    width: undefined,
-    height: undefined,
-    aspectRatio: 570 / 445,
-  },
+  bannerArt: { position: 'absolute', right: 0, bottom: 0, width: '50%', height: undefined, aspectRatio: 760 / 547 },
   tiles: { flexDirection: 'row', marginBottom: 14, marginHorizontal: -3 },
   tile: {
     flex: 1,
@@ -460,12 +387,19 @@ const s = StyleSheet.create({
     color: colors.text,
     textAlign: 'center',
   },
-  monthPill: { flexDirection: 'row', alignItems: 'center' },
+  monthPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
   monthPillText: {
     fontSize: 14,
-    fontWeight: '700',
-    color: colors.sub,
-    marginLeft: 5,
+    fontWeight: '800',
+    color: colors.primary,
+    marginHorizontal: 5,
   },
   divider: {
     width: StyleSheet.hairlineWidth,

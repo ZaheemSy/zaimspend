@@ -71,8 +71,14 @@ class Writer {
     return (bold ? this.bold : this.font).widthOfTextAtSize(s, size);
   }
 
-  /** Splits text into lines that fit `max` points. */
+  /** Splits text into lines that fit `max` points. Line breaks in the text (multi-line notes) are kept. */
   wrap(text: string, size: number, max: number, bold = false): string[] {
+    const parts = String(text ?? '').split(/\r?\n/);
+    if (parts.length > 1) return parts.flatMap(p => this.wrapLine(p, size, max, bold));
+    return this.wrapLine(text, size, max, bold);
+  }
+
+  private wrapLine(text: string, size: number, max: number, bold: boolean): string[] {
     const s = this.clean(text);
     if (!s) return [''];
     if (this.width(s, size, bold) <= max) return [s];

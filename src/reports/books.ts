@@ -484,7 +484,7 @@ export function buildBooksSheets(d: BooksReportData): XSheet[] {
         e.subcategoryName ?? '',
         e.firmName ?? '',
         e.personName ?? '',
-        e.note ?? '',
+        { v: e.note ?? '', s: e.note?.includes('\n') ? 'wrap' : 'text' },
         xMoney(e.type === 'in' ? e.amount : 0),
         xMoney(e.type === 'out' ? e.amount : 0),
         linkedText(e),

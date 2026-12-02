@@ -6,7 +6,8 @@
 import { strToU8, zipSync } from 'fflate';
 import { bytesToBase64 } from './base64';
 
-export type XStyle = 'text' | 'head' | 'date' | 'money' | 'int' | 'bold' | 'boldMoney';
+/** 'wrap' = text that keeps its line breaks (multi-line notes), top aligned. */
+export type XStyle = 'text' | 'head' | 'date' | 'money' | 'int' | 'bold' | 'boldMoney' | 'wrap';
 export type XValue = string | number | Date | null | undefined;
 export interface XCell {
   v: XValue;
@@ -22,7 +23,7 @@ export interface XSheet {
 }
 
 // Style ids in styles.xml below.
-const STYLE_ID: Record<XStyle, number> = { text: 0, head: 1, date: 2, money: 3, int: 4, bold: 5, boldMoney: 6 };
+const STYLE_ID: Record<XStyle, number> = { text: 0, head: 1, date: 2, money: 3, int: 4, bold: 5, boldMoney: 6, wrap: 7 };
 
 const esc = (s: string) =>
   s
@@ -107,7 +108,7 @@ const STYLES =
   '<fill><patternFill patternType="solid"><fgColor rgb="FFFC4C02"/><bgColor indexed="64"/></patternFill></fill></fills>' +
   '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
   '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-  '<cellXfs count="7">' +
+  '<cellXfs count="8">' +
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' + // text
   '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>' + // head
   '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' + // date
@@ -115,6 +116,7 @@ const STYLES =
   '<xf numFmtId="1" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' + // int
   '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' + // bold
   '<xf numFmtId="165" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/>' + // boldMoney
+  '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>' + // wrap
   '</cellXfs>' +
   '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
   '</styleSheet>';

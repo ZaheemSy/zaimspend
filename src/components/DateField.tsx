@@ -83,7 +83,7 @@ export function DateField({
   );
 }
 
-function CalendarModal({
+export function CalendarModal({
   visible,
   value,
   accent,

@@ -23,28 +23,53 @@ import { formatMoney } from '../utils/money';
 import { dayKey, formatDayHeader } from '../utils/date';
 import type { RootScreenProps, RootStackParamList } from '../navigation/types';
 import { PurseView } from './PurseScreen';
+import { ymLabel, ymRange } from '../utils/month';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type View_ = 'entries' | 'categories';
 type Filter = 'all' | EntryType;
 
 /** A book. (A Perse has its own page, PurseView in PurseScreen.tsx: Spend and Money added tabs.) */
-export function LedgerView({ ledger }: { ledger: LedgerRef }) {
+export function LedgerView({
+  ledger,
+  month,
+  onClearMonth,
+}: {
+  ledger: LedgerRef;
+  /** 'YYYY-MM': only that month's entries and totals. */
+  month?: string;
+  onClearMonth?: () => void;
+}) {
   const nav = useNavigation<Nav>();
   const insets = useSafeAreaInsets();
   const currency = useStore(s => s.currency);
   const [view, setView] = useState<View_>('entries');
   const [filter, setFilter] = useState<Filter>('all');
-  const key = [ledger.kind, ledger.id];
+  const key = [ledger.kind, ledger.id, month];
+  const range = month ? ymRange(month) : null;
 
   const info = useLiveQuery(() => getLedgerInfo(ledger), key);
   const summary = useLiveQuery(() => getLedgerSummary(ledger), key);
   const entries = useLiveQuery(
-    () => listEntries(ledger, { type: filter === 'all' ? undefined : filter, limit: 500 }),
+    () =>
+      listEntries(ledger, {
+        type: filter === 'all' ? undefined : filter,
+        limit: 500,
+        from: range?.from,
+        to: range?.to,
+      }),
     [...key, filter],
   );
-  const inRows = useLiveQuery(() => categoryBreakdown(ledger, 'in'), key);
-  const outRows = useLiveQuery(() => categoryBreakdown(ledger, 'out'), key);
+  const inRows = useLiveQuery(() => categoryBreakdown(ledger, 'in', range?.from, range?.to), key);
+  const outRows = useLiveQuery(() => categoryBreakdown(ledger, 'out', range?.from, range?.to), key);
+  // A month: its own cash in / cash out
+  const monthTotals = useLiveQuery(async () => {
+    if (!range) return null;
+    const all = await listEntries(ledger, { from: range.from, to: range.to });
+    const totalIn = all.filter(e => e.type === 'in').reduce((a, e) => a + e.amount, 0);
+    const totalOut = all.filter(e => e.type === 'out').reduce((a, e) => a + e.amount, 0);
+    return { totalIn, totalOut };
+  }, key);
   const bookPetty = useLiveQuery(async () => {
     if (ledger.kind !== 'book') return null;
     const b = (await listBooks()).find(x => x.id === ledger.id);
@@ -80,23 +105,45 @@ export function LedgerView({ ledger }: { ledger: LedgerRef }) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
+        {month ? (
+          <View style={s.monthRow}>
+            <View style={s.monthPill}>
+              <Icon name="calendar" size={15} color={colors.primary} />
+              <Text style={s.monthPillText}>{ymLabel(month)}</Text>
+              {onClearMonth ? (
+                <Pressable onPress={onClearMonth} hitSlop={10} accessibilityLabel="Show all months">
+                  <Icon name="x" size={16} color={colors.primary} />
+                </Pressable>
+              ) : null}
+            </View>
+            <Text style={s.monthHint}>Only this month</Text>
+          </View>
+        ) : null}
         <View style={[s.hero, isPetty && { backgroundColor: colors.warn }]}>
           <View style={s.ring} />
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Icon name={isPetty ? 'wallet' : 'book-open'} size={16} color="#FFFFFFCC" />
             <Text style={s.heroLabel}>
-              {isPetty ? (info.bookName ? `Perse of ${info.bookName}` : `${info.name}  ·  independent`) : 'Book balance'}
+              {month
+                ? `${ymLabel(month)}  ·  Net`
+                : isPetty
+                ? info.bookName
+                  ? `Perse of ${info.bookName}`
+                  : `${info.name}  ·  independent`
+                : 'Book balance'}
             </Text>
           </View>
-          <Text style={s.heroAmount}>{formatMoney(summary.balance, currency)}</Text>
+          <Text style={s.heroAmount}>
+            {formatMoney(monthTotals ? monthTotals.totalIn - monthTotals.totalOut : summary.balance, currency)}
+          </Text>
           <View style={s.heroStats}>
             <View style={{ flex: 1 }}>
-              <Text style={s.statLabel}>Total cash in</Text>
-              <Text style={s.statValue}>{formatMoney(summary.totalIn, currency)}</Text>
+              <Text style={s.statLabel}>{month ? 'Cash in this month' : 'Total cash in'}</Text>
+              <Text style={s.statValue}>{formatMoney(monthTotals?.totalIn ?? summary.totalIn, currency)}</Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={s.statLabel}>Total cash out</Text>
-              <Text style={s.statValue}>{formatMoney(summary.totalOut, currency)}</Text>
+              <Text style={s.statLabel}>{month ? 'Cash out this month' : 'Total cash out'}</Text>
+              <Text style={s.statValue}>{formatMoney(monthTotals?.totalOut ?? summary.totalOut, currency)}</Text>
             </View>
           </View>
         </View>
@@ -195,7 +242,7 @@ export function LedgerView({ ledger }: { ledger: LedgerRef }) {
 }
 
 export function BookScreen({ route, navigation }: RootScreenProps<'Book'>) {
-  const { id } = route.params;
+  const { id, month } = route.params;
   const info = useLiveQuery(() => getLedgerInfo({ kind: 'book', id }), [id]);
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -216,7 +263,13 @@ export function BookScreen({ route, navigation }: RootScreenProps<'Book'>) {
       ),
     });
   }, [navigation, info?.name, id]);
-  return <LedgerView ledger={{ kind: 'book', id }} />;
+  return (
+    <LedgerView
+      ledger={{ kind: 'book', id }}
+      month={month}
+      onClearMonth={() => navigation.setParams({ month: undefined })}
+    />
+  );
 }
 
 export function PettyScreen({ route, navigation }: RootScreenProps<'Petty'>) {
@@ -248,6 +301,17 @@ export function PettyScreen({ route, navigation }: RootScreenProps<'Petty'>) {
 }
 
 const s = StyleSheet.create({
+  monthRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+  monthPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  monthPillText: { color: colors.primary, fontWeight: '800', fontSize: 14, marginHorizontal: 6 },
+  monthHint: { marginLeft: 10, fontSize: 13, color: colors.sub },
   hero: { backgroundColor: colors.primary, borderRadius: radius.lg, padding: 20, marginBottom: 12, overflow: 'hidden', ...shadow },
   ring: {
     position: 'absolute',

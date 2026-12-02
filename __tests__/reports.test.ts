@@ -128,6 +128,23 @@ test('PDF and Excel files are produced', async () => {
   expect(excelDate(new Date(2026, 10, 30))).toBe(46356);
 });
 
+test('multi-line notes keep their lines in the PDF and in Excel', async () => {
+  const d = await loadBooksReport(defaultBooksOptions(nov), 'AED');
+  const e = d.entries.find(x => x.note === 'lunch')!;
+  const withLines = { ...d, entries: d.entries.map(x => (x === e ? { ...x, note: 'lunch with team\nreceipt in drawer' } : x)) };
+  const doc = buildBooksDoc(withLines);
+  const text = JSON.stringify(doc);
+  expect(text).toContain('lunch with team\\nreceipt in drawer');
+  const pdf = await buildPdf(doc);
+  expect(String.fromCharCode(...pdf.slice(0, 5))).toBe('%PDF-');
+
+  const files = unzipSync(buildXlsx(buildBooksSheets(withLines)));
+  const styles = strFromU8(files['xl/styles.xml']);
+  expect(styles).toContain('wrapText="1"');
+  const sheet1 = strFromU8(files['xl/worksheets/sheet1.xml']);
+  expect(sheet1).toMatch(/s="7" t="inlineStr"><is><t xml:space="preserve">lunch with team\nreceipt in drawer</);
+});
+
 test('Kanks: summary, person statement with brought forward, Excel sheets', async () => {
   const loan = (amount: number, d: string, dueAt?: string) =>
     kanks.addKankTxn({ personName: 'B', kind: 'loan', dir: 'lent', amount: AED(amount), at: at(d), dueAt });

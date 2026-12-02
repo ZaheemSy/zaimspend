@@ -9,7 +9,7 @@ export interface Executor {
 
 type Db = ReturnType<typeof open>;
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 export const DB_NAME = 'zaimspend.sqlite';
 
 /** The single bank account (for now). Books post their cash in / cash out to it. */
@@ -171,6 +171,84 @@ const SCHEMA_V4_MANAGERS = [
    )`,
   'CREATE INDEX IF NOT EXISTS idx_subcategories_category ON subcategories(category_id)',
 ];
+
+/**
+ * v9: logs = what happened, newest first on the Logs page (added / edited / deleted, returns...).
+ * A row is a copy taken at the time (names, amount), so it stays readable after the thing is deleted.
+ *   action: 'added' | 'edited' | 'deleted'
+ *   what:   'cash_in' | 'cash_out' (book), 'cash_added' | 'cash_removed' | 'spend' | 'returned' (Perse),
+ *           'deposit' | 'withdraw' | 'opening' (bank), 'loan' | 'payment' (Kanks), 'book' | 'perse'
+ *   place_kind / place_id / place_name: the book, Perse, bank or Kanks person
+ *   type: 'in' | 'out' for the money (colour on the page), null for a book / Perse
+ *   old_amount: the amount before an edit; detail: other changes ("Category Food → Fuel")
+ *   ref_id / ref_at: the entry (or bank / Kanks row) and its own date
+ */
+const SCHEMA_V9_LOGS = [
+  `CREATE TABLE IF NOT EXISTS logs (
+     id TEXT PRIMARY KEY NOT NULL,
+     at TEXT NOT NULL,
+     action TEXT NOT NULL,
+     what TEXT NOT NULL,
+     place_kind TEXT,
+     place_id TEXT,
+     place_name TEXT,
+     type TEXT,
+     amount INTEGER,
+     old_amount INTEGER,
+     category TEXT,
+     note TEXT,
+     detail TEXT,
+     ref_id TEXT,
+     ref_at TEXT
+   )`,
+  'CREATE INDEX IF NOT EXISTS idx_logs_at ON logs(at)',
+];
+
+/**
+ * Logs for data that was there before logs existed (or a backup without logs): one "added" line per
+ * entry, bank row, Kanks loan / payment, book and independent Perse, at the time it was created.
+ */
+export async function backfillLogs(tx: Executor) {
+  await tx.execute(
+    `INSERT OR IGNORE INTO logs (id, at, action, what, place_kind, place_id, place_name, type, amount, category, note, ref_id, ref_at)
+     SELECT 'log_' || e.id, e.created_at, 'added',
+       CASE WHEN e.ledger_kind = 'book' THEN (CASE e.type WHEN 'in' THEN 'cash_in' ELSE 'cash_out' END)
+            WHEN e.source = 'return' THEN 'returned'
+            WHEN e.type = 'in' THEN 'cash_added'
+            WHEN e.source IS NOT NULL THEN 'cash_removed'
+            ELSE 'spend' END,
+       e.ledger_kind, e.ledger_id, COALESCE(b.name, p.name), e.type, e.amount, c.name, e.note, e.id, e.at
+     FROM entries e
+     LEFT JOIN books b ON e.ledger_kind = 'book' AND b.id = e.ledger_id
+     LEFT JOIN petty_wallets p ON e.ledger_kind = 'petty' AND p.id = e.ledger_id
+     LEFT JOIN categories c ON c.id = e.category_id
+     WHERE NOT (e.ledger_kind = 'book' AND e.link_id IS NOT NULL
+                AND EXISTS (SELECT 1 FROM entries x WHERE x.id = e.link_id))`,
+  );
+  await tx.execute(
+    `INSERT OR IGNORE INTO logs (id, at, action, what, place_kind, place_id, place_name, type, amount, note, ref_id, ref_at)
+     SELECT 'log_' || t.id, t.created_at, 'added',
+       CASE t.kind WHEN 'opening' THEN 'opening' WHEN 'deposit' THEN 'deposit' ELSE 'withdraw' END,
+       'bank', t.account_id, a.name, t.type, t.amount, t.note, t.id, t.at
+     FROM bank_txns t LEFT JOIN bank_accounts a ON a.id = t.account_id
+     WHERE t.kind != 'petty'`,
+  );
+  await tx.execute(
+    `INSERT OR IGNORE INTO logs (id, at, action, what, place_kind, place_id, place_name, type, amount, note, ref_id, ref_at)
+     SELECT 'log_' || k.id, k.created_at, 'added', k.kind, 'kank', k.person_id, pe.name,
+       CASE WHEN (k.kind = 'loan') = (k.dir = 'lent') THEN 'out' ELSE 'in' END, k.amount, k.note, k.id, k.at
+     FROM kank_txns k LEFT JOIN kank_people pe ON pe.id = k.person_id
+     WHERE k.extra_of IS NULL`,
+  );
+  await tx.execute(
+    `INSERT OR IGNORE INTO logs (id, at, action, what, place_kind, place_id, place_name, ref_id, ref_at)
+     SELECT 'log_' || id, created_at, 'added', 'book', 'book', id, name, id, created_at FROM books`,
+  );
+  await tx.execute(
+    `INSERT OR IGNORE INTO logs (id, at, action, what, place_kind, place_id, place_name, ref_id, ref_at)
+     SELECT 'log_' || id, created_at, 'added', 'perse', 'petty', id, name, id, created_at FROM petty_wallets WHERE book_id IS NULL`,
+  );
+}
 
 async function addColumnIfMissing(tx: Executor, table: string, column: string, type: string) {
   const r = await tx.execute(`PRAGMA table_info(${table})`);
@@ -342,6 +420,13 @@ async function migrate() {
     await transaction(async tx => {
       await addColumnIfMissing(tx, 'entries', 'return_of', 'TEXT');
       await tx.execute('CREATE INDEX IF NOT EXISTS idx_entries_return_of ON entries(return_of)');
+    });
+  }
+  if (current < 9) {
+    // v9: logs (see SCHEMA_V9_LOGS), filled in for what is already there.
+    await transaction(async tx => {
+      for (const sql of SCHEMA_V9_LOGS) await tx.execute(sql);
+      await backfillLogs(tx);
     });
   }
   if (current < SCHEMA_VERSION) {
