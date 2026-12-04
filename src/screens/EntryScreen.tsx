@@ -33,7 +33,7 @@ export function EntryScreen({ route, navigation }: RootScreenProps<'Entry'>) {
     if (!editId) return;
     Alert.alert(
       'Delete entry?',
-      'If it is linked to Perse or the bank, the linked entry is deleted too. Deleting a spend also deletes its returns.',
+      'If it is linked to a wallet or the bank, the linked entry is deleted too. Deleting a spend also deletes its returns.',
       [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -86,7 +86,7 @@ function SpendReturns({ id, onOpen }: { id: string; onOpen: (e: Entry) => void }
         </Text>
       </View>
       {returns.length === 0 ? (
-        <Text style={st.hint}>Gave this back? Record the money you got back; it goes into the Perse and this spend stays.</Text>
+        <Text style={st.hint}>Gave this back? Record the money you got back; it goes into the wallet and this spend stays.</Text>
       ) : (
         <View style={st.list}>
           {returns.map(r => (

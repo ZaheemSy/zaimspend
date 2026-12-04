@@ -1,5 +1,6 @@
 import {
   backfillLogs,
+  renamePerseToWallet,
   CategoryKind,
   Executor,
   MAIN_BANK_ID,
@@ -268,18 +269,20 @@ export async function renameBank(name: string): Promise<void> {
 }
 
 /** Direct deposit / withdrawal on the bank (not through a book). */
-export async function addBankTxn(input: { type: EntryType; amount: number; note?: string }): Promise<void> {
+export async function addBankTxn(input: { type: EntryType; amount: number; note?: string; at?: string }): Promise<string> {
   const now = nowISO();
+  const at = input.at ?? now;
   const id = uuid();
   const note = input.note?.trim() || null;
   await transaction(async tx => {
     await tx.execute(
       `INSERT INTO bank_txns (id, account_id, type, kind, amount, note, at, link_id, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
-      [id, MAIN_BANK_ID, input.type, input.type === 'in' ? 'deposit' : 'withdraw', input.amount, note, now, now],
+      [id, MAIN_BANK_ID, input.type, input.type === 'in' ? 'deposit' : 'withdraw', input.amount, note, at, now],
     );
     await logBankTxn(tx, id, 'added');
   });
+  return id;
 }
 
 async function logBankTxn(tx: Executor, id: string, action: 'added' | 'deleted') {
@@ -407,7 +410,7 @@ export async function createBook(name: string): Promise<string> {
     await tx.execute('INSERT INTO petty_wallets (id, book_id, name, created_at) VALUES (?, ?, ?, ?)', [
       uuid(),
       id,
-      `${n} Perse`,
+      `${n} Wallet`,
       now,
     ]);
     await writeLog(tx, { action: 'added', what: 'book', placeKind: 'book', placeId: id, placeName: n, refId: id, refAt: now });
@@ -432,7 +435,7 @@ export async function renameBook(id: string, name: string): Promise<void> {
       });
     }
     await tx.execute('UPDATE books SET name = ? WHERE id = ?', [n, id]);
-    await tx.execute('UPDATE petty_wallets SET name = ? WHERE book_id = ?', [`${n} Perse`, id]);
+    await tx.execute('UPDATE petty_wallets SET name = ? WHERE book_id = ?', [`${n} Wallet`, id]);
   });
 }
 
@@ -453,7 +456,7 @@ export async function deleteBook(id: string): Promise<void> {
         placeKind: 'book',
         placeId: id,
         placeName: b.name,
-        detail: `With its ${Number(b.n)} entr${Number(b.n) === 1 ? 'y' : 'ies'} and its Perse`,
+        detail: `With its ${Number(b.n)} entr${Number(b.n) === 1 ? 'y' : 'ies'} and its wallet`,
         refId: id,
       });
     }
@@ -524,7 +527,7 @@ export function byRecent<T extends { lastAt: string }>(list: T[]): T[] {
 
 export async function createPrivatePetty(name: string): Promise<string> {
   const n = name.trim();
-  if (!n) throw new Error('Give the Perse a name');
+  if (!n) throw new Error('Give the wallet a name');
   const id = uuid();
   const now = nowISO();
   await transaction(async tx => {
@@ -536,7 +539,7 @@ export async function createPrivatePetty(name: string): Promise<string> {
 
 export async function renamePrivatePetty(id: string, name: string): Promise<void> {
   const n = name.trim();
-  if (!n) throw new Error('Give the Perse a name');
+  if (!n) throw new Error('Give the wallet a name');
   await transaction(async tx => {
     const old = (await tx.execute('SELECT name FROM petty_wallets WHERE id = ? AND book_id IS NULL', [id])).rows?.[0]?.name;
     if (old != null && old !== n) {
@@ -620,7 +623,7 @@ export async function listLedgers(): Promise<LedgerInfo[]> {
   );
   for (const r of rows) {
     out.push({ kind: 'book', id: r.id, name: r.name, bookId: r.id, bookName: r.name });
-    if (r.petty_id) out.push({ kind: 'petty', id: r.petty_id, name: `${r.name} Perse`, bookId: r.id, bookName: r.name });
+    if (r.petty_id) out.push({ kind: 'petty', id: r.petty_id, name: `${r.name} Wallet`, bookId: r.id, bookName: r.name });
   }
   return out;
 }
@@ -833,8 +836,8 @@ async function guardPerse(tx: Executor, pettyId: string, delta: number, what: 's
   if (delta >= 0) return;
   const bal = await perseBalance(tx, pettyId);
   if (bal + delta >= 0) return;
-  if (what === 'spend') throw new Error(bal > 0 ? `Only ${formatPlain(bal)} left in this Perse` : 'Nothing left in this Perse');
-  throw new Error(`Can't: this Perse would go below 0 (only ${formatPlain(Math.max(0, bal))} left)`);
+  if (what === 'spend') throw new Error(bal > 0 ? `Only ${formatPlain(bal)} left in this wallet` : 'Nothing left in this wallet');
+  throw new Error(`Can't: this wallet would go below 0 (only ${formatPlain(Math.max(0, bal))} left)`);
 }
 
 /**
@@ -844,6 +847,13 @@ async function guardPerse(tx: Executor, pettyId: string, delta: number, what: 's
  *   - private Perse -> a withdrawal straight from the bank
  */
 export async function addEntry(input: NewEntry): Promise<string> {
+  // A book cash out with category "Wallet" = money moved into that book's own wallet: written as the
+  // wallet's "Add cash, taken from the main account", which writes the linked "Wallet" line in the book.
+  if (input.kind === 'book' && input.type === 'out' && input.categoryId === PETTY_CATEGORY_ID) {
+    const book = await getBook(input.id);
+    if (!book) throw new Error('Book not found');
+    return addEntry({ kind: 'petty', id: book.pettyId, type: 'in', amount: input.amount, categoryId: null, note: input.note, at: input.at, fromMain: true });
+  }
   const now = nowISO();
   const at = input.at ?? now;
   const id = uuid();
@@ -853,7 +863,7 @@ export async function addEntry(input: NewEntry): Promise<string> {
   const isFunding = isPetty && !!input.fromMain; // money moves between the Perse and the main account / book
   const back = input.type === 'out'; // Remove cash back to the main account: the other side is a cash in
   const wallet = isFunding ? await getPettyWallet(input.id) : null;
-  if (isFunding && !wallet) throw new Error('Perse not found');
+  if (isFunding && !wallet) throw new Error('Wallet not found');
 
   await transaction(async tx => {
     if (input.kind === 'petty' && input.type === 'out') await guardPerse(tx, input.id, -input.amount, 'spend');
@@ -1042,7 +1052,7 @@ async function checkReturn(tx: Executor, spendId: string, amount: number, exclud
     "SELECT amount FROM entries WHERE id = ? AND ledger_kind = 'petty' AND type = 'out' AND source IS NULL",
     [spendId],
   );
-  if (!r.rows?.[0]) throw new Error('Only a Perse spend can be returned');
+  if (!r.rows?.[0]) throw new Error('Only a wallet spend can be returned');
   const open = Number(r.rows[0].amount) - (await returnedTotal(tx, spendId, excludeId));
   if (amount > open) {
     throw new Error(open > 0 ? `Only ${formatPlain(open)} of this spend can still be returned` : 'This spend was already fully returned');
@@ -1053,7 +1063,7 @@ async function checkReturn(tx: Executor, spendId: string, amount: number, exclud
 export async function addReturn(input: { spendId: string; amount: number; at?: string; note?: string }): Promise<string> {
   const spend = await getEntry(input.spendId);
   if (!spend || spend.ledgerKind !== 'petty' || spend.type !== 'out' || spend.source) {
-    throw new Error('Only a Perse spend can be returned');
+    throw new Error('Only a wallet spend can be returned');
   }
   if (!(input.amount > 0)) throw new Error('Enter an amount');
   const id = uuid();
@@ -1207,6 +1217,8 @@ export interface DataSnapshot {
   firms?: any[];
   /** Added in schema v9; a backup without it gets logs made from its data. */
   logs?: any[];
+  /** Added in schema v10. */
+  reminders?: any[];
 }
 
 const COLUMNS = {
@@ -1255,6 +1267,28 @@ const COLUMNS = {
     'ref_id',
     'ref_at',
   ],
+  reminders: [
+    'id',
+    'title',
+    'kind',
+    'amount',
+    'note',
+    'start_day',
+    'due_day',
+    'alarm_time',
+    'days_before',
+    'remind_mode',
+    'repeat',
+    'enabled',
+    'done_at',
+    'paid_count',
+    'last_paid_at',
+    'created_at',
+    'updated_at',
+    'pay_kind',
+    'pay_target',
+    'pay_category',
+  ],
 } as const;
 
 type TableName = keyof typeof COLUMNS;
@@ -1272,6 +1306,7 @@ const TABLES: TableName[] = [
   'kank_txns',
   'kank_allocs',
   'logs',
+  'reminders',
 ];
 const META_KEYS = ['bank_setup', 'quick_ledger'];
 
@@ -1310,7 +1345,7 @@ export function convertV1Snapshot(d: any): DataSnapshot {
     bank_accounts: [],
     bank_txns: [],
     books: [],
-    petty_wallets: [{ id: PRIVATE_PETTY_ID, book_id: null, name: 'Perse', created_at: new Date().toISOString() }],
+    petty_wallets: [{ id: PRIVATE_PETTY_ID, book_id: null, name: 'Wallet', created_at: new Date().toISOString() }],
     categories: (d.categories ?? []).map((c: any) => ({
       ...c,
       icon: V1_ICONS[c.id] ?? 'tag',
@@ -1369,6 +1404,8 @@ export async function replaceAll(s: DataSnapshot): Promise<void> {
     for (const t of TABLES) await insertRows(tx, t, (s as any)[t]);
     // Backups made before logs existed: start the logs from what is in the backup.
     if (!Array.isArray((s as any).logs)) await backfillLogs(tx);
+    // Backups made before "Perse" was renamed "Wallet".
+    await renamePerseToWallet(tx);
     await tx.execute('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', ['currency', s.currency || 'AED']);
     for (const [k, v] of Object.entries(s.meta ?? {})) {
       if (v != null && META_KEYS.includes(k)) {

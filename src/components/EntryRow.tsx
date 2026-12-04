@@ -35,8 +35,8 @@ export function EntryRow({
         : 'To bank'
       : e.ledgerKind === 'book' && e.linkId
       ? isIn
-        ? 'From Perse'
-        : 'To Perse'
+        ? 'From wallet'
+        : 'To wallet'
       : null;
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>

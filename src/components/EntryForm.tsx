@@ -22,6 +22,7 @@ import { Icon } from './Icon';
 import { colors, radius } from '../theme';
 import { formatMoney, parseAmount, toInputString } from '../utils/money';
 import { formatDateTime } from '../utils/date';
+import { PETTY_CATEGORY_ID } from '../db/database';
 
 /**
  * Add or edit a cash in / cash out for a book or a Perse.
@@ -101,6 +102,9 @@ export function EntryForm({
   const isEdit = !!editId;
   const asksSource = !isEdit && ledger?.kind === 'petty' && type === 'in';
   const isBookPettyLine = existing?.ledgerKind === 'book' && !!existing.linkId;
+  // New book cash out with category "Wallet": the money goes into this book's wallet (no sub-category / person / firm).
+  const walletOption = !isEdit && ledger?.kind === 'book' && type === 'out';
+  const toWallet = walletOption && categoryId === PETTY_CATEGORY_ID;
   const isFundedPetty = existing?.ledgerKind === 'petty' && existing.source === 'bank';
 
   let after: number | null = null;
@@ -120,7 +124,7 @@ export function EntryForm({
       return;
     }
     if (perseLeft !== null && parsed > perseLeft && (!existing || parsed > existing.amount)) {
-      setError(perseLeft > 0 ? `Only ${formatMoney(perseLeft, currency)} left in this Perse` : 'Nothing left in this Perse');
+      setError(perseLeft > 0 ? `Only ${formatMoney(perseLeft, currency)} left in this wallet` : 'Nothing left in this wallet');
       return;
     }
     if (asksSource && fromMain === null) {
@@ -263,7 +267,7 @@ export function EntryForm({
               <Text style={[s.optTitle, fromMain === true && { color: '#FFFFFF' }]}>Yes, from {bankName}</Text>
               <Text style={[s.optSub, fromMain === true && { color: '#D6E0EC' }]}>
                 {info?.bookId
-                  ? `Reduces ${bankName} and shows as "Perse" in ${info.bookName}'s cash out`
+                  ? `Reduces ${bankName} and shows as "Wallet" in ${info.bookName}'s cash out`
                   : `Reduces ${bankName} directly`}
               </Text>
             </View>
@@ -272,7 +276,7 @@ export function EntryForm({
             <Icon name="banknote" size={18} color={fromMain === false ? '#FFFFFF' : colors.bank} />
             <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={[s.optTitle, fromMain === false && { color: '#FFFFFF' }]}>No, from somewhere else</Text>
-              <Text style={[s.optSub, fromMain === false && { color: '#D6E0EC' }]}>Only this Perse goes up</Text>
+              <Text style={[s.optSub, fromMain === false && { color: '#D6E0EC' }]}>Only this wallet goes up</Text>
             </View>
           </Pressable>
         </View>
@@ -283,7 +287,7 @@ export function EntryForm({
           <Icon name="info" size={16} color={colors.warn} />
           <Text style={s.infoText}>
             {isBookPettyLine
-              ? 'This is Perse given from this book. Changing the amount updates the Perse too; deleting removes both.'
+              ? 'This is money given to the wallet from this book. Changing the amount updates the wallet too; deleting removes both.'
               : `${isRemoval ? 'Sent back to' : 'Taken from'} ${bankName}. Changing the amount updates the other side too; deleting removes both.`}
           </Text>
         </View>
@@ -294,13 +298,19 @@ export function EntryForm({
           <Text style={s.label}>Category</Text>
           <CategoryPicker
             type={type}
+            walletOption={walletOption}
             value={categoryId}
             onChange={id => {
               setCategoryId(id);
               setSubcategoryId(null);
             }}
           />
-          {categoryId ? (
+          {toWallet ? (
+            <Text style={s.walletHint}>
+              Goes into the wallet of {info?.name ?? 'this book'} (Money added there), and shows in this book as a Wallet
+              cash out.
+            </Text>
+          ) : categoryId ? (
             <View style={{ marginTop: 6 }}>
               <Text style={s.label}>Sub-category (optional)</Text>
               <SubcategoryPicker categoryId={categoryId} value={subcategoryId} onChange={setSubcategoryId} />
@@ -309,7 +319,7 @@ export function EntryForm({
         </View>
       ) : null}
 
-      {!isAddCash ? (
+      {!isAddCash && !toWallet ? (
         <View style={{ marginTop: 10 }}>
           <PartyPicker kind="person" value={personId} onChange={setPersonId} />
           <PartyPicker kind="firm" value={firmId} onChange={setFirmId} />
@@ -346,6 +356,7 @@ export function EntryForm({
 }
 
 const s = StyleSheet.create({
+  walletHint: { color: colors.sub, fontSize: 12.5, lineHeight: 18, marginTop: 6 },
   label: { fontSize: 13, color: colors.sub, marginBottom: 6, fontWeight: '600' },
   meta: { color: colors.sub, marginBottom: 10, fontWeight: '600' },
   segment: {

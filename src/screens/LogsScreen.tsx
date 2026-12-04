@@ -12,7 +12,7 @@ import { formatMoney } from '../utils/money';
 import { dayKey, formatDate, formatDayHeader, formatTime, startOfDay } from '../utils/date';
 import type { RootScreenProps } from '../navigation/types';
 
-type Kind = 'all' | 'in' | 'out' | 'edited' | 'deleted' | 'returned';
+type Kind = 'all' | 'in' | 'out' | 'edited' | 'deleted' | 'returned' | 'loan' | 'payment';
 const KINDS: { key: Kind; label: string; icon: string }[] = [
   { key: 'all', label: 'All', icon: 'layers' },
   { key: 'in', label: 'Cash in', icon: 'arrow-down-left' },
@@ -21,6 +21,13 @@ const KINDS: { key: Kind; label: string; icon: string }[] = [
   { key: 'deleted', label: 'Deleted', icon: 'trash' },
   { key: 'returned', label: 'Returned', icon: 'rotate-ccw' },
 ];
+const KANK_KINDS: { key: Kind; label: string; icon: string }[] = [
+  { key: 'all', label: 'All', icon: 'layers' },
+  { key: 'loan', label: 'Loans', icon: 'hand-coins' },
+  { key: 'payment', label: 'Payments', icon: 'banknote' },
+  { key: 'edited', label: 'Edited', icon: 'pencil' },
+  { key: 'deleted', label: 'Deleted', icon: 'trash' },
+];
 
 const fits = (l: LogRow, k: Kind) =>
   k === 'all' ||
@@ -28,12 +35,16 @@ const fits = (l: LogRow, k: Kind) =>
   (k === 'out' && l.type === 'out') ||
   (k === 'edited' && l.action === 'edited') ||
   (k === 'deleted' && l.action === 'deleted') ||
-  (k === 'returned' && l.what === 'returned');
+  (k === 'returned' && l.what === 'returned') ||
+  (k === 'loan' && l.what === 'loan') ||
+  (k === 'payment' && l.what === 'payment');
 
 type Item = { key: string; head: string } | { key: string; log: LogRow };
 
 /** Everything that happened (added / edited / deleted / returned), newest first, with search and a From / To date. */
-export function LogsScreen({ navigation }: RootScreenProps<'Logs'>) {
+export function LogsScreen({ navigation, route }: RootScreenProps<'Logs'>) {
+  // Home shows everything but Kanks; the Kanks page shows Kanks only.
+  const kanks = !!route.params?.kanks;
   const currency = useStore(s => s.currency);
   const [from, setFrom] = useState<Date | null>(null);
   const [to, setTo] = useState<Date | null>(null);
@@ -44,7 +55,7 @@ export function LogsScreen({ navigation }: RootScreenProps<'Logs'>) {
   const fromISO = from ? startOfDay(from).toISOString() : undefined;
   // To is the whole day: up to the start of the next day.
   const toISO = to ? new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1).toISOString() : undefined;
-  const logs = useLiveQuery(() => listLogs({ from: fromISO, to: toISO }), [fromISO, toISO]);
+  const logs = useLiveQuery(() => listLogs({ from: fromISO, to: toISO, scope: kanks ? 'kanks' : 'main' }), [fromISO, toISO, kanks]);
 
   const items = useMemo(() => {
     if (!logs) return null;
@@ -85,9 +96,9 @@ export function LogsScreen({ navigation }: RootScreenProps<'Logs'>) {
         <Icon name="chevron-right" size={18} color={colors.faint} />
         <DayButton label="To" value={to} onPress={() => setPicking('to')} onClear={() => setTo(null)} />
       </View>
-      <SearchBar value={q} onChange={setQ} placeholder="Search book, Perse, category, note, amount" style={{ marginTop: 10 }} />
+      <SearchBar value={q} onChange={setQ} placeholder={kanks ? 'Search person, note, amount' : 'Search book, wallet, category, note, amount'} style={{ marginTop: 10 }} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }} keyboardShouldPersistTaps="handled">
-        {KINDS.map(k => (
+        {(kanks ? KANK_KINDS : KINDS).map(k => (
           <Chip key={k.key} label={k.label} icon={k.icon} selected={kind === k.key} onPress={() => setKind(k.key)} />
         ))}
       </ScrollView>
@@ -115,7 +126,9 @@ export function LogsScreen({ navigation }: RootScreenProps<'Logs'>) {
             <Empty
               icon="history"
               title="No logs"
-              text={q || kind !== 'all' || from || to ? 'Nothing matches. Try another search or dates.' : 'Cash in, cash out and changes show up here.'}
+              text={q || kind !== 'all' || from || to ? 'Nothing matches. Try another search or dates.' : kanks
+                    ? 'Kanks loans, payments and changes show up here.'
+                    : 'Cash in, cash out and changes show up here.'}
             />
           }
           renderItem={({ item }) =>
@@ -130,7 +143,7 @@ export function LogsScreen({ navigation }: RootScreenProps<'Logs'>) {
       <CalendarModal
         visible={!!picking}
         value={(picking === 'from' ? from : to) ?? startOfDay()}
-        accent={colors.primary}
+        accent={kanks ? colors.purple : colors.primary}
         onClose={() => setPicking(null)}
         onPick={d => {
           // From after To (or To before From): swap them.
@@ -200,7 +213,7 @@ function iconOf(l: LogRow): { name: string; color: string; soft: string } {
     : { name: 'arrow-up-right', color: colors.cashOut, soft: colors.cashOutSoft };
 }
 
-const PLACE: Record<string, string> = { book: 'Book', petty: 'Perse', bank: 'Bank', kank: 'Kanks' };
+const PLACE: Record<string, string> = { book: 'Book', petty: 'Wallet', bank: 'Bank', kank: 'Kanks' };
 
 function LogLine({ log: l, currency, onPress }: { log: LogRow; currency: string; onPress: () => void }) {
   const ic = iconOf(l);

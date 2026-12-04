@@ -433,6 +433,59 @@ class ZaimNativeModule(private val ctx: ReactApplicationContext) : ReactContextB
     promise.resolve(uri)
   }
 
+  // ---------------------------------------------------------------- payment reminders (ReminderAlarms.kt)
+
+  @ReactMethod
+  fun setReminderAlarms(json: String, promise: Promise) {
+    try {
+      ReminderAlarms.ensureChannel(ctx)
+      promise.resolve(ReminderAlarms.replaceAll(ctx, json))
+    } catch (e: Exception) {
+      promise.reject("ALARM_FAILED", e.message, e)
+    }
+  }
+
+  @ReactMethod
+  fun reminderPermissions(promise: Promise) {
+    promise.resolve(Arguments.createMap().apply {
+      putBoolean("notifications", androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled())
+      putBoolean("exact", ReminderAlarms.canExact(ctx))
+    })
+  }
+
+  @ReactMethod
+  fun openExactAlarmSettings(promise: Promise) {
+    try {
+      val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName))
+      } else {
+        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))
+      }
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      ctx.startActivity(intent)
+      promise.resolve(null)
+    } catch (e: Exception) {
+      promise.reject("OPEN_FAILED", e.message, e)
+    }
+  }
+
+  @ReactMethod
+  fun openNotificationSettings(promise: Promise) {
+    try {
+      val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+          .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+      } else {
+        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))
+      }
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      ctx.startActivity(intent)
+      promise.resolve(null)
+    } catch (e: Exception) {
+      promise.reject("OPEN_FAILED", e.message, e)
+    }
+  }
+
   // ---------------------------------------------------------------- misc
 
   @ReactMethod

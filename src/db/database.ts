@@ -9,7 +9,7 @@ export interface Executor {
 
 type Db = ReturnType<typeof open>;
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 12;
 export const DB_NAME = 'zaimspend.sqlite';
 
 /** The single bank account (for now). Books post their cash in / cash out to it. */
@@ -204,6 +204,49 @@ const SCHEMA_V9_LOGS = [
   'CREATE INDEX IF NOT EXISTS idx_logs_at ON logs(at)',
 ];
 
+/** v10: payment reminders (loan, bill, rent…) with an alarm time. See db/reminders.ts. */
+const SCHEMA_V10_REMINDERS = [
+  `CREATE TABLE IF NOT EXISTS reminders (
+     id TEXT PRIMARY KEY NOT NULL,
+     title TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     amount INTEGER,
+     note TEXT,
+     start_day TEXT NOT NULL,
+     due_day TEXT NOT NULL,
+     alarm_time TEXT NOT NULL,
+     days_before INTEGER NOT NULL DEFAULT 0,
+     remind_mode TEXT NOT NULL DEFAULT 'before',
+     repeat TEXT NOT NULL DEFAULT 'none',
+     enabled INTEGER NOT NULL DEFAULT 1,
+     done_at TEXT,
+     paid_count INTEGER NOT NULL DEFAULT 0,
+     last_paid_at TEXT,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+];
+
+/**
+ * v11: the user-facing name "Perse" became "Wallet". Renames the saved names that still say Perse: the system
+ * category, the default wallet, each book's "<book> Perse" wallet, and the copies kept in the logs.
+ * Also run after a restore, so an older backup comes in with the new names. A wallet the user named
+ * something else is left alone.
+ */
+export async function renamePerseToWallet(tx: Executor) {
+  await tx.execute("UPDATE categories SET name = 'Wallet' WHERE id = ? AND name = 'Perse'", [PETTY_CATEGORY_ID]);
+  await tx.execute("UPDATE petty_wallets SET name = 'Wallet' WHERE name = 'Perse'");
+  await tx.execute(
+    "UPDATE petty_wallets SET name = substr(name, 1, length(name) - 6) || ' Wallet' WHERE book_id IS NOT NULL AND name LIKE '% Perse'",
+  );
+  await tx.execute("UPDATE logs SET place_name = 'Wallet' WHERE place_name = 'Perse'");
+  await tx.execute(
+    "UPDATE logs SET place_name = substr(place_name, 1, length(place_name) - 6) || ' Wallet' WHERE place_kind = 'petty' AND place_name LIKE '% Perse'",
+  );
+  await tx.execute("UPDATE logs SET category = 'Wallet' WHERE category = 'Perse'");
+  await tx.execute("UPDATE logs SET category = 'Wallet' || substr(category, 6) WHERE category LIKE 'Perse ›%'");
+}
+
 /**
  * Logs for data that was there before logs existed (or a backup without logs): one "added" line per
  * entry, bank row, Kanks loan / payment, book and independent Perse, at the time it was created.
@@ -293,7 +336,7 @@ export const DEFAULT_CATEGORIES: { id: string; name: string; icon: string; color
 ];
 
 const SYSTEM_CATEGORIES = [
-  { id: PETTY_CATEGORY_ID, name: 'Perse', icon: 'wallet', color: '#A76A12', kind: 'out' as CategoryKind },
+  { id: PETTY_CATEGORY_ID, name: 'Wallet', icon: 'wallet', color: '#A76A12', kind: 'out' as CategoryKind },
 ];
 
 export async function seedDefaults(tx: Executor, opts: { withPrivatePetty?: boolean } = {}) {
@@ -308,7 +351,7 @@ export async function seedDefaults(tx: Executor, opts: { withPrivatePetty?: bool
   if (opts.withPrivatePetty !== false) {
     await tx.execute(
       'INSERT OR IGNORE INTO petty_wallets (id, book_id, name, created_at) VALUES (?, NULL, ?, ?)',
-      [PRIVATE_PETTY_ID, 'Perse', now],
+      [PRIVATE_PETTY_ID, 'Wallet', now],
     );
   }
   let order = 0;
@@ -427,6 +470,23 @@ async function migrate() {
     await transaction(async tx => {
       for (const sql of SCHEMA_V9_LOGS) await tx.execute(sql);
       await backfillLogs(tx);
+    });
+  }
+  if (current < 10) {
+    // v10: reminders.
+    await transaction(async tx => {
+      for (const sql of SCHEMA_V10_REMINDERS) await tx.execute(sql);
+    });
+  }
+  if (current < 11) {
+    await transaction(renamePerseToWallet);
+  }
+  if (current < 12) {
+    // v12: where a reminder's payment was recorded last time (picked again next time): see db/reminders.ts.
+    await transaction(async tx => {
+      await addColumnIfMissing(tx, 'reminders', 'pay_kind', 'TEXT');
+      await addColumnIfMissing(tx, 'reminders', 'pay_target', 'TEXT');
+      await addColumnIfMissing(tx, 'reminders', 'pay_category', 'TEXT');
     });
   }
   if (current < SCHEMA_VERSION) {

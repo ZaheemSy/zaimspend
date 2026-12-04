@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BookHero, WALLET_ART } from '../components/BookHero';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   addEntry,
@@ -64,30 +65,17 @@ export function PurseView({ pettyId }: { pettyId: string }) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
-        <View style={s.hero}>
-          <View style={s.ring} />
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Icon name="wallet" size={16} color="#FFFFFFCC" />
-            <Text style={s.heroLabel}>{info.bookName ? `Perse of ${info.bookName}` : info.name}  ·  Left</Text>
-          </View>
-          <Text style={s.heroAmount}>{formatMoney(summary.balance, currency)}</Text>
-          <View style={s.heroStats}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.statLabel}>Added</Text>
-              <Text style={s.statValue}>{formatMoney(summary.totalIn, currency)}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={s.statLabel}>Spent</Text>
-              <Text style={s.statValue}>{formatMoney(summary.totalOut, currency)}</Text>
-            </View>
-            {summary.removed > 0 ? (
-              <View style={{ flex: 1 }}>
-                <Text style={s.statLabel}>Removed</Text>
-                <Text style={s.statValue}>{formatMoney(summary.removed, currency)}</Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
+        <BookHero
+          art={WALLET_ART}
+          icon="wallet"
+          label={`${info.bookName ? `Wallet of ${info.bookName}` : info.name}  ·  Left`}
+          balance={formatMoney(summary.balance, currency)}
+          inLabel="Added"
+          inValue={formatMoney(summary.totalIn, currency)}
+          outLabel="Spent"
+          outValue={formatMoney(summary.totalOut, currency)}
+          note={summary.removed > 0 ? `Removed ${formatMoney(summary.removed, currency)}` : undefined}
+        />
 
         <View style={s.tabs}>
           {(
@@ -264,7 +252,7 @@ export function ReturnModal({ spend, left, onClose }: { spend: Entry | null; lef
                 </Pressable>
               </View>
               <Text style={[s.leftHint, { marginTop: 0 }]}>
-                Money back goes into the Perse. Up to {formatMoney(left, currency)} can be returned.
+                Money back goes into the wallet. Up to {formatMoney(left, currency)} can be returned.
               </Text>
               <View style={[s.amountRow, { borderBottomColor: colors.cashIn }]}>
                 <Text style={s.currency}>{currency}</Text>
@@ -356,7 +344,7 @@ export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; 
     if (!pettyId) return;
     if (!parsed) return setError('Enter an amount');
     if (!isAdd && parsed > left) {
-      return setError(left > 0 ? `Only ${formatMoney(left, currency)} left in this Perse` : 'Nothing left in this Perse');
+      return setError(left > 0 ? `Only ${formatMoney(left, currency)} left in this wallet` : 'Nothing left in this wallet');
     }
     if (fromMain === null) return setError(isAdd ? 'Choose where the money came from' : 'Choose where the money goes');
     setSaving(true);
@@ -410,7 +398,7 @@ export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; 
                   style={[s.amount, { color: accent }]}
                 />
               </View>
-              {!isAdd && summary ? <Text style={s.leftHint}>Left in this Perse: {formatMoney(left, currency)}</Text> : null}
+              {!isAdd && summary ? <Text style={s.leftHint}>Left in this wallet: {formatMoney(left, currency)}</Text> : null}
 
               <Text style={s.label}>{isAdd ? 'Where is it from?' : 'Where does it go?'}</Text>
               <Pressable
@@ -427,7 +415,7 @@ export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; 
                   </Text>
                   <Text style={[s.optSub, fromMain === true && { color: '#D6E0EC' }]}>
                     {info?.bookId
-                      ? `${isAdd ? 'Reduces' : 'Adds to'} ${bankName}; shows as "Perse" in ${info.bookName}'s cash ${isAdd ? 'out' : 'in'}`
+                      ? `${isAdd ? 'Reduces' : 'Adds to'} ${bankName}; shows as "Wallet" in ${info.bookName}'s cash ${isAdd ? 'out' : 'in'}`
                       : `${isAdd ? 'Reduces' : 'Adds to'} ${bankName}`}
                   </Text>
                 </View>
@@ -445,7 +433,7 @@ export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; 
                     {isAdd ? 'From somewhere else' : 'Somewhere else'}
                   </Text>
                   <Text style={[s.optSub, fromMain === false && { color: '#D6E0EC' }]}>
-                    Only this Perse goes {isAdd ? 'up' : 'down'}
+                    Only this wallet goes {isAdd ? 'up' : 'down'}
                   </Text>
                 </View>
               </Pressable>
@@ -478,22 +466,6 @@ export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; 
 }
 
 const s = StyleSheet.create({
-  hero: { backgroundColor: colors.warn, borderRadius: radius.lg, padding: 20, marginBottom: 12, overflow: 'hidden', ...shadow },
-  ring: {
-    position: 'absolute',
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    borderWidth: 24,
-    borderColor: 'rgba(255,255,255,0.12)',
-    right: -40,
-    top: -50,
-  },
-  heroLabel: { color: '#FFFFFFCC', fontSize: 13, fontWeight: '600', marginLeft: 6 },
-  heroAmount: { color: '#FFFFFF', fontSize: 32, fontWeight: '800', marginTop: 4 },
-  heroStats: { flexDirection: 'row', marginTop: 14 },
-  statLabel: { color: '#FFFFFFBB', fontSize: 12 },
-  statValue: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', marginTop: 2 },
   tabs: { flexDirection: 'row', backgroundColor: '#F4ECE4', borderRadius: radius.pill, padding: 4, marginBottom: 6 },
   tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderRadius: radius.pill },
   tabOn: { backgroundColor: colors.card, ...shadow },

@@ -13,7 +13,8 @@ export type TabParamList = {
 
 export type RootStackParamList = {
   Tabs: NavigatorScreenParams<TabParamList> | undefined;
-  BankSetup: undefined;
+  /** Activation code page. ended: the saved code has run out. */
+  Activation: { ended?: boolean } | undefined;
   Books: undefined;
   PettyList: undefined;
   Parties: { kind: PartyKind };
@@ -25,8 +26,11 @@ export type RootStackParamList = {
   Months: undefined;
   /** One month's books. ym = 'YYYY-MM'. */
   MonthBooks: { ym: string };
-  /** Everything that happened: added / edited / deleted / returned. */
-  Logs: undefined;
+  /** Everything that happened: added / edited / deleted / returned. kanks: Kanks logs only (else everything but Kanks). */
+  Logs: { kanks?: boolean } | undefined;
+  /** Payment reminders (loan, bill, rent…) with alarms. */
+  Reminders: undefined;
+  ReminderForm: { id?: string } | undefined;
   Petty: { id: string };
   BookForm: { id?: string } | undefined;
   PettyForm: { id?: string } | undefined;

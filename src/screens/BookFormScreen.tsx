@@ -42,7 +42,7 @@ export function BookFormScreen({ route, navigation }: RootScreenProps<'BookForm'
     if (!id) return;
     Alert.alert(
       `Delete "${name}"?`,
-      'All its entries and its Perse are deleted, and the bank balance is recalculated without them. This cannot be undone.',
+      'All its entries and its wallet are deleted, and the bank balance is recalculated without them. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -75,7 +75,7 @@ export function BookFormScreen({ route, navigation }: RootScreenProps<'BookForm'
         />
         {!id ? (
           <Text style={{ color: colors.sub, marginBottom: 12, lineHeight: 19 }}>
-            The book gets its own Perse. Cash in and cash out in the book are added to or taken from your bank
+            The book gets its own wallet. Cash in and cash out in the book are added to or taken from your bank
             account.
           </Text>
         ) : null}

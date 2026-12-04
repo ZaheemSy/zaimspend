@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { Category, EntryType, getCurrency, getMeta, listCategories, listSubcategories, setMeta, Subcategory } from '../db/repo';
 import { updateWidget } from '../widget/updateWidget';
+import { syncReminderAlarms } from '../reminders/alarms';
 
 interface AppState {
   /** Bumped after every data change; screens re-query when it changes. */
@@ -40,6 +41,7 @@ export const useStore = create<AppState>(set => ({
 export async function dataChanged(): Promise<void> {
   await useStore.getState().reload();
   updateWidget().catch(e => console.warn('widget update failed', e));
+  syncReminderAlarms().catch(e => console.warn('reminder alarms failed', e));
 }
 
 /** Runs an async query and re-runs it whenever data changes (or deps change). */

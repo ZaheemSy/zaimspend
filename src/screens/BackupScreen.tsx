@@ -3,13 +3,14 @@ import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { BackupFileInfo, BackupFolder, ZaimNative } from '../native/ZaimNative';
 import { backupNow, BackupPayload, formatBytes, readBackupFile, restoreBackup, BACKUP_FOLDER_NAME } from '../backup/backup';
-import { getBank, getMeta, hasAnyData, setMeta } from '../db/repo';
+import { getMeta, hasAnyData, setMeta } from '../db/repo';
 import { dataChanged, useLiveQuery } from '../store/useStore';
 import { Button, Card, Screen, SectionTitle } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { colors, radius } from '../theme';
 import { formatDateTime, nowISO } from '../utils/date';
 import type { RootScreenProps } from '../navigation/types';
+import { activationState } from '../activation';
 
 export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
   const hasData = useLiveQuery(() => hasAnyData()) ?? false;
@@ -106,7 +107,7 @@ export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
     const d: any = b.data;
     const counts = Array.isArray(d.entries)
       ? `${(d.books ?? []).length} books · ${d.entries.length} entries · ${d.categories.length} categories`
-      : `${(d.expenses ?? []).length} expenses · ${(d.topups ?? []).length} Perse entries (older backup)`;
+      : `${(d.expenses ?? []).length} expenses · ${(d.topups ?? []).length} wallet entries (older backup)`;
     Alert.alert(
       'Restore this backup?',
       `Backup from ${formatDateTime(b.exportedAt)}\n` +
@@ -128,8 +129,12 @@ export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
                 {
                   text: 'OK',
                   onPress: async () => {
-                    const bank = await getBank();
-                    navigation.reset({ index: 0, routes: [{ name: bank.isSetup ? 'Tabs' : 'BankSetup' }] });
+                    // Opened from the Activation page (code ended): go back there, not into the app.
+                    const state = await activationState().catch(() => 'active' as const);
+                    navigation.reset({
+                      index: 0,
+                      routes: [state === 'active' ? { name: 'Tabs' } : { name: 'Activation', params: { ended: state === 'ended' } }],
+                    });
                   },
                 },
               ]);
@@ -201,7 +206,7 @@ export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
       <Card>
         <Text style={s.h}>Back up now</Text>
         <Text style={s.p}>
-          Saves everything (books, Perse, Kanks, categories) as one .json file. Send it on WhatsApp and open it on
+          Saves everything (books, wallets, Kanks, reminders, categories) as one .json file. Send it on WhatsApp and open it on
           another phone with ZaimSpend to get an exact copy.
         </Text>
         {lastBackup ? <Text style={s.small}>Last backup: {formatDateTime(lastBackup)}</Text> : null}

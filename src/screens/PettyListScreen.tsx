@@ -37,22 +37,22 @@ export function PettyListScreen() {
     <View style={{ flex: 1 }}>
       <Screen>
         <PerseHero
-          label="All Perse  ·  Left"
+          label="All wallets  ·  Left"
           amount={formatMoney(total, currency)}
-          sub={`${list?.length ?? 0} Perse${
+          sub={`${list?.length ?? 0} wallet${list?.length === 1 ? '' : 's'}${
             (list?.length ?? 0) === 1 ? '' : 's'
           }, not attached to any book`}
         />
 
-        <SectionTitle>Perse</SectionTitle>
+        <SectionTitle>Wallets</SectionTitle>
         {list && list.length > 1 ? (
-          <SearchBar value={q} onChange={setQ} placeholder="Search Perse" />
+          <SearchBar value={q} onChange={setQ} placeholder="Search wallets" />
         ) : null}
         {list && list.length > 0 && shown.length === 0 ? (
           <Card>
             <Empty
               icon="search"
-              title="No Perse found"
+              title="No wallets found"
               text={`Nothing matches "${q.trim()}".`}
             />
           </Card>
@@ -61,8 +61,8 @@ export function PettyListScreen() {
           <Card>
             <Empty
               icon="wallet"
-              title="No Perse yet"
-              text="Add as many as you need, for example My Perse, Wife, Driver. Add cash to each one and track how it is spent."
+              title="No wallets yet"
+              text="Add as many as you need, for example My wallet, Wife, Driver. Add cash to each one and track how it is spent."
             />
           </Card>
         ) : null}
@@ -81,7 +81,7 @@ export function PettyListScreen() {
 
       <Pressable
         onPress={() => nav.navigate('PettyForm')}
-        accessibilityLabel="New Perse"
+        accessibilityLabel="New wallet"
         style={({ pressed }) => [
           s.fab,
           { bottom: 24 + insets.bottom },
@@ -122,37 +122,37 @@ export function PettyCard({
             {p.count} entr{p.count === 1 ? 'y' : 'ies'}
           </Text>
         </View>
-        <Text style={[s.balance, p.balance < 0 && { color: colors.cashOut }]}>
-          {formatMoney(p.balance, currency)}
-        </Text>
         <Icon name="chevron-right" size={20} color={colors.faint} />
       </View>
+      {/* Same layout as a book card: labelled figures in columns */}
       <View style={s.stats}>
-        <View style={{ flex: 1 }}>
-          <Text style={[s.stat, { color: colors.cashIn }]}>
-            Added {formatMoney(p.totalIn, currency)}
-          </Text>
-          <Text style={[s.stat, { color: colors.cashOut, marginTop: 2 }]}>
-            Spent {formatMoney(p.totalOut, currency)}
-          </Text>
-          {p.removed > 0 ? (
-            <Text style={[s.stat, { color: colors.bank, marginTop: 2 }]}>
-              Removed {formatMoney(p.removed, currency)}
-            </Text>
-          ) : null}
-        </View>
-        {onAddCash ? (
-          <Pressable
-            onPress={onAddCash}
-            hitSlop={6}
-            style={({ pressed }) => [s.addCash, pressed && { opacity: 0.7 }]}
-          >
-            <Icon name="plus" size={15} color={colors.cashIn} />
-            <Text style={s.addCashText}>Add cash</Text>
-          </Pressable>
-        ) : null}
+        <Stat label="Added" value={formatMoney(p.totalIn, currency)} color={colors.cashIn} />
+        <Stat label="Spent" value={formatMoney(p.totalOut, currency)} color={colors.cashOut} />
+        {p.removed > 0 ? <Stat label="Removed" value={formatMoney(p.removed, currency)} color={colors.bank} /> : null}
+        <Stat label="Left" value={formatMoney(p.balance, currency)} color={p.balance < 0 ? colors.cashOut : colors.text} />
       </View>
+      {onAddCash ? (
+        <Pressable
+          onPress={onAddCash}
+          hitSlop={4}
+          style={({ pressed }) => [s.addCash, pressed && { opacity: 0.7 }]}
+        >
+          <Icon name="plus" size={16} color={colors.cashIn} />
+          <Text style={s.addCashText}>Add cash</Text>
+        </Pressable>
+      ) : null}
     </Pressable>
+  );
+}
+
+function Stat({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={s.statLabel}>{label}</Text>
+      <Text style={[s.statValue, { color }]} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+    </View>
   );
 }
 
@@ -189,28 +189,23 @@ const s = StyleSheet.create({
   },
   name: { fontSize: 16, fontWeight: '800', color: colors.text },
   sub: { fontSize: 12, color: colors.sub, marginTop: 2 },
-  balance: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.text,
-    marginRight: 4,
-  },
   stats: {
     flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 10,
-    paddingTop: 8,
+    marginTop: 12,
+    paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
-  stat: { fontSize: 13, fontWeight: '700' },
+  statLabel: { fontSize: 11, color: colors.sub, fontWeight: '600' },
+  statValue: { fontSize: 14, fontWeight: '800', marginTop: 2, paddingRight: 6 },
   addCash: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.cashInSoft,
     borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingVertical: 9,
+    marginTop: 12,
   },
   addCashText: {
     color: colors.cashIn,

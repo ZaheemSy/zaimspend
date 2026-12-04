@@ -38,6 +38,13 @@ interface ZaimNativeSpec {
   consumeIncomingFile(): Promise<string | null>;
   /** Closes the current activity (used by the quick-add popup). */
   closeActivity(): void;
+  /** Replaces all reminder alarms. JSON array of { at (epoch ms), nid, title, body }. */
+  setReminderAlarms(json: string): Promise<number>;
+  reminderPermissions(): Promise<{ notifications: boolean; exact: boolean }>;
+  /** Android 12+: the "Alarms & reminders" setting for this app. */
+  openExactAlarmSettings(): Promise<void>;
+  /** This app's notification settings. */
+  openNotificationSettings(): Promise<void>;
 }
 
 const mod = NativeModules.ZaimNative as ZaimNativeSpec | undefined;

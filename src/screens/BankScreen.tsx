@@ -3,6 +3,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { addBankTxn, BankActivity, deleteBankTxn, EntryType, getBank, listBankActivity, listBooks } from '../db/repo';
 import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
 import { BankCard } from '../components/BankCard';
+import { BankSetupView } from './BankSetupScreen';
 import { Button, Card, Empty, Field, Screen, SectionTitle } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { colors, radius, shadow } from '../theme';
@@ -16,7 +17,7 @@ const BANK_KIND: Record<string, { title: string; icon: string }> = {
   opening: { title: 'Opening balance', icon: 'banknote' },
   deposit: { title: 'Deposit', icon: 'arrow-down-left' },
   withdraw: { title: 'Withdrawal', icon: 'arrow-up-right' },
-  petty: { title: 'To Perse', icon: 'wallet' },
+  petty: { title: 'To wallet', icon: 'wallet' },
 };
 
 export function BankScreen() {
@@ -53,7 +54,7 @@ export function BankScreen() {
     Alert.alert(
       `Delete ${k.title.toLowerCase()}?`,
       a.kind === 'petty'
-        ? `The matching cash in on ${a.pettyName ?? 'the Perse'} is deleted too.`
+        ? `The matching cash in on ${a.pettyName ?? 'the wallet'} is deleted too.`
         : `${formatMoney(a.amount, currency)} will be removed from the bank history.`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -79,6 +80,9 @@ export function BankScreen() {
     }
     g.items.push(a);
   }
+
+  // First time on the Bank tab: set up the account here.
+  if (bank && !bank.isSetup) return <BankSetupView />;
 
   return (
     <Screen>

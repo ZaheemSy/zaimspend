@@ -6,6 +6,7 @@ import { ZaimNative } from '../native/ZaimNative';
 import { EntryForm } from '../components/EntryForm';
 import { Icon } from '../components/Icon';
 import { getQuickLedger, LedgerInfo } from '../db/repo';
+import { activationState } from '../activation';
 import { colors, radius } from '../theme';
 
 /**
@@ -18,11 +19,15 @@ export default function QuickAddApp(props: { amount?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [ledger, setLedger] = useState<LedgerInfo | null>(null);
+  const [active, setActive] = useState(true);
 
   useEffect(() => {
     initDb()
       .then(() => useStore.getState().reload())
-      .then(() => getQuickLedger())
+      .then(async () => {
+        setActive((await activationState()) === 'active');
+        return getQuickLedger();
+      })
       .then(l => {
         setLedger(l);
         setReady(true);
@@ -49,6 +54,11 @@ export default function QuickAddApp(props: { amount?: string }) {
             <Text style={{ color: colors.danger }}>{error}</Text>
           ) : !ready ? (
             <ActivityIndicator color={colors.primary} style={{ marginVertical: 32 }} />
+          ) : !active ? (
+            <View style={s.saved}>
+              <Icon name="lock" size={40} color={colors.primary} />
+              <Text style={s.savedText}>Open ZaimSpend and enter your activation code first.</Text>
+            </View>
           ) : saved ? (
             <View style={s.saved}>
               <Icon name="circle-check" size={44} color={colors.primary} />
@@ -88,5 +98,5 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   title: { fontSize: 18, fontWeight: '800', color: colors.text },
   saved: { alignItems: 'center', paddingVertical: 28 },
-  savedText: { fontSize: 18, fontWeight: '700', color: colors.primary, marginTop: 8 },
+  savedText: { fontSize: 18, fontWeight: '700', color: colors.primary, marginTop: 8, textAlign: 'center' },
 });

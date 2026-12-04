@@ -5,6 +5,7 @@ import { Icon, CATEGORY_ICON_KEYS } from './Icon';
 import { addCategory, addSubcategory, EntryType } from '../db/repo';
 import { dataChanged, usePickableCategories, useStore } from '../store/useStore';
 import { colors, CATEGORY_COLORS } from '../theme';
+import { PETTY_CATEGORY_ID } from '../db/database';
 
 /** Horizontal strip of icons to choose from. */
 export function IconPicker({ value, onChange, color }: { value: string; onChange: (k: string) => void; color: string }) {
@@ -43,10 +44,13 @@ export function CategoryPicker({
   type,
   value,
   onChange,
+  walletOption,
 }: {
   type: EntryType;
   value: string | null;
   onChange: (id: string | null) => void;
+  /** Book cash out: also offer "Wallet" (money moved into the book's own wallet). */
+  walletOption?: boolean;
 }) {
   const categories = usePickableCategories(type);
   const [more, setMore] = useState(false);
@@ -87,6 +91,15 @@ export function CategoryPicker({
     <View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         <Chip label="None" icon="circle-help" selected={value === null} onPress={() => onChange(null)} color={colors.sub} />
+        {walletOption ? (
+          <Chip
+            label="Wallet"
+            icon="wallet"
+            color={colors.warn}
+            selected={value === PETTY_CATEGORY_ID}
+            onPress={() => onChange(PETTY_CATEGORY_ID)}
+          />
+        ) : null}
         {main.map(chip)}
         {rest.length ? (
           <Chip

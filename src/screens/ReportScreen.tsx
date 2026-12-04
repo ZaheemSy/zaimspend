@@ -39,7 +39,7 @@ export function ReportScreen({ route, navigation }: RootScreenProps<'Report'>) {
   const [includeTransfers, setIncludeTransfers] = useState(false);
 
   useLayoutEffect(() => {
-    navigation.setOptions({ title: 'Books & Perse report' });
+    navigation.setOptions({ title: 'Books & wallets report' });
   }, [navigation]);
 
   const categories = allCategories.filter(c => !c.isSystem && (type === 'both' || c.kind === type));
@@ -78,9 +78,9 @@ export function ReportScreen({ route, navigation }: RootScreenProps<'Report'>) {
       <Section title="What to include">
         <OneChips
           items={[
-            { k: 'all', label: 'All books + Perse' },
+            { k: 'all', label: 'All books + wallets' },
             { k: 'books', label: 'All books' },
-            { k: 'petty', label: 'All Perse' },
+            { k: 'petty', label: 'All wallets' },
             { k: 'pick', label: 'Choose…' },
           ]}
           value={scope}
@@ -90,7 +90,7 @@ export function ReportScreen({ route, navigation }: RootScreenProps<'Report'>) {
           <View style={{ marginTop: 4 }}>
             {books.length ? <Text style={ui.label}>Books</Text> : null}
             <PickChips items={books.map(l => ({ id: lkey(l), label: l.name, icon: 'book-open' }))} value={picked} onChange={setPicked} />
-            {perse.length ? <Text style={ui.label}>Perse</Text> : null}
+            {perse.length ? <Text style={ui.label}>Wallets</Text> : null}
             <PickChips items={perse.map(l => ({ id: lkey(l), label: l.name, icon: 'wallet' }))} value={picked} onChange={setPicked} />
           </View>
         ) : null}
@@ -161,7 +161,7 @@ export function ReportScreen({ route, navigation }: RootScreenProps<'Report'>) {
         <Text style={ui.label}>Group rows by</Text>
         <OneChips
           items={[
-            { k: 'auto', label: 'Book / Perse' },
+            { k: 'auto', label: 'Book / Wallet' },
             { k: 'none', label: 'Date only' },
             { k: 'category', label: 'Category' },
             { k: 'firm', label: 'Firm' },
@@ -172,14 +172,14 @@ export function ReportScreen({ route, navigation }: RootScreenProps<'Report'>) {
         />
         <SwitchRow label="Summary at the top" sub="Totals and a breakdown by category" value={summary} onChange={setSummary} />
         <SwitchRow
-          label="Include money moved between books and Perse"
-          sub="Off: a book funding its Perse is not counted twice"
+          label="Include money moved between books and wallets"
+          sub="Off: a book funding its wallet is not counted twice"
           value={includeTransfers}
           onChange={setIncludeTransfers}
         />
       </Section>
 
-      {nothingPicked ? <Text style={{ color: colors.danger, marginBottom: 8 }}>Choose at least one book or Perse.</Text> : null}
+      {nothingPicked ? <Text style={{ color: colors.danger, marginBottom: 8 }}>Choose at least one book or wallet.</Text> : null}
       <ExportPanel make={make} disabled={nothingPicked} />
     </Screen>
   );

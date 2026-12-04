@@ -11,11 +11,16 @@ from `src/utils/money.ts`; never use floats for money.
 Main ideas:
 - **Bank account**: one main account (`bank_main`). Set up on first launch (`BankSetupScreen`).
 - **Books**: separate groups of cash in / cash out (shop, household…). Every book entry posts to the bank balance.
-- **Perse**: cash wallets (formerly "Petty cash"; the user renamed it, so UI text says **Perse**, while code/table names still say `petty`).
+- **Wallet**: cash wallets. Was "Petty cash", then "Perse"; **all UI text now says Wallet** (Home tile, screens, reports, widget,
+  logs, errors). Code, file names, table names and stored keys still say `petty` / `perse` (e.g. `guardPerse`, `PurseScreen`,
+  log `what: 'perse'`): never rename those. v11 `renamePerseToWallet` renames saved names (system category `cat_petty`,
+  default wallet, "<book> Perse" wallets, log copies) and also runs after every restore. Below, "Perse" = Wallet.
   - Independent Perse wallets (not tied to a book), plus each book has its own Perse.
   - Cash in to a Perse can be "taken from the main account": that writes a linked row on the other side (`link_id`):
     a book's Perse → a "Perse" cash-out line in the book (system category `cat_petty`); independent Perse → a bank withdrawal.
     Edits to the amount and deletes are mirrored to the linked row.
+    The same move can start from the book: a new book **Cash out** with category **Wallet** (chip after None; no
+    sub-category / person / firm) is turned by `addEntry` into that book's wallet cash-in taken from the main account.
   - **A Perse never goes below 0** (`guardPerse` in repo.ts): a spend can't be more than what is left; less money added
     (edit / delete, also through a book's "Perse" line) is refused if it would take the Perse below 0.
     UI: Perse list (`PettyListScreen`: each card has **Add cash**, top button **New Perse**); Perse page = `PurseView`
@@ -32,7 +37,21 @@ Main ideas:
   removed, spend, returned), bank deposit / withdrawal, Kanks loan / payment, book and independent Perse. Written in the same
   transaction as the change by `repo.ts` / `kanks.ts` (`writeLog`, `logEntry`, `logEntryEdit`), with names and amount copied,
   so deleted things still read well. Any new write function should log too. `LogsScreen` (Home banner **Logs** button):
-  From / To day, search, chips All · Cash in · Cash out · Edited · Deleted · Returned. Logs are in the backup.
+  From / To day, search, chips All · Cash in · Cash out · Edited · Deleted · Returned; it leaves Kanks out (`listLogs({ scope: 'main' })`).
+  Kanks header **Log** pill → same screen with `{ kanks: true }` ("Kanks log", Kanks lines only, chips All · Loans · Payments ·
+  Edited · Deleted). Logs are in the backup.
+- **Reminders** (v10 table `reminders`, `src/db/reminders.ts`, alarms `src/reminders/alarms.ts`, native `ReminderAlarms.kt`):
+  payments to remember (type Loan / Bill / Rent / Card / Other, optional amount, due day 'YYYY-MM-DD', alarm 'HH:MM',
+  N days before with mode 'before' | 'both' | 'daily', repeat none / weekly / monthly / yearly; monthly on the 31st falls on
+  the last day of short months, `start_day` keeps the anchor). JS builds every alarm (`buildAlarms`) and hands the full list
+  to native AlarmManager (`setReminderAlarms`); it is re-sent from `dataChanged()`, app start and app resume, and restored
+  after reboot (`ReminderBootReceiver`). Permissions: POST_NOTIFICATIONS, SCHEDULE_EXACT_ALARM (banner with **Allow** if off).
+  UI: Home header pill **Reminders** (red badge = late / due today) next to **Kanks** → `RemindersScreen` (hero image
+  `assets/reminder-hero.png`, 7-day strip, chips All · Late · This week · Later · Paid, cards with countdown badge) and
+  `ReminderFormScreen` (`TimeField`, preview of next alarms). **Paid** opens `PayModal`: amount, date, record in Book (cash out)
+  / Wallet (spend) / Bank (withdrawal) / Kanks (payment back, `dir` borrowed) / Don't record; `payReminder` records then marks
+  paid (repeating → next due day) and remembers the choice (v12 `pay_kind`, `pay_target`, `pay_category`). Undo bar (5 s)
+  calls `undoPayReminder` (deletes the record too). Reminders are in the backup, not in Logs, and change no balance themselves.
 - **Categories** (cash in / cash out, default + custom, can be hidden) with optional **sub-categories**.
 - **Managers** (bottom tab): Categories, **Firms**, **People**. Entries can optionally have a sub-category, a person and a firm.
   Typing a new person/firm name while adding an entry saves it into the manager straight away.
@@ -56,10 +75,16 @@ Main ideas:
 - Android home-screen **widget** and a **quick-add** popup activity (`src/widget`, `src/quickadd`, native code in
   `android/app/src/main/java/com/zaimspend`).
 
+- **Activation** (`src/activation.ts`, `ActivationScreen`): 5-character code on first launch. Codes are kept only as
+  `codeHash()` values in `CODES` (never write a code in plain text). `meta.activation_seen` (device only) keeps the latest
+  time seen, so setting the clock back does not revive an ended trial. When a code has ended, the Activation page offers
+  **Back up my data** (Backup screen stays usable; after a restore it goes back to Activation, not into the app).
+- Settings has no Bank / Categories rows on purpose (Bank is a tab, Categories is in Managers).
+
 ## Screens (navigation in `src/App.tsx`, params in `src/navigation/types.ts`)
 
 - Bottom tabs (custom `src/components/TabBar.tsx`, raised **+ Add** in the middle): **Home · Managers · (Add) · Bank · Settings**.
-- Home (`HomeScreen.tsx`): banner, tiles **Cash in · Cash out · Books · Perse** (Cash in / Cash out open `BookCashModal`:
+- Home (`HomeScreen.tsx`): banner (bank balance → Bank tab, total of all wallets → Wallet list, **Logs** button, picture), tiles **Cash in · Cash out · Books · Perse** (Cash in / Cash out open `BookCashModal`:
   no books → "Create at least one book"; else `EntryForm pickBook`: book first from `BookPicker` (10 most recent as pills +
   "All books" search list, nothing picked by default), then amount, category, sub-category, person, firm, notes),
   This month card = `MonthCard` (all books, this month); its month pill opens `MonthsScreen` (last 5 months, From / To month
@@ -82,8 +107,8 @@ Main ideas:
   pdf-lib; `xlsx.ts` writes .xlsx with fflate; `exporter.ts` writes / opens / shares / saves through the native module).
   Screens `ReportScreen` (Settings, book/Perse header icon, firm/person page) and `KanksReportScreen` (Kanks header icon, person page).
   The PDF uses standard Helvetica, so only Latin text prints (other characters become "?").
-- **App icon and splash** come from `design/`: `make_icons.py` turns `app-icon-source.png` (white logo on yellow) into the Android
-  `mipmap-*` icons; `make_splash.py` turns `src/assets/logo.png` (the "Zaimspend" wordmark) into `drawable-*/splash_icon.png`
+- **App icon and splash** come from `design/`: `make_icons.py` turns `app-icon-source.png` (full picture: golden crown on purple glow; the picture is the
+  adaptive background layer, purple mirrored out to the edges, foreground empty) into the Android `mipmap-*` icons; `make_splash.py` turns `src/assets/logo.png` (the "Zaimspend" wordmark) into `drawable-*/splash_icon.png`
   and the website line `splash_url.png` (www.zaheem.is-a.dev). Native splash = background + website at the bottom only (no logo, Android 12+ uses the empty icon `drawable/splash_empty.xml`; `splash_icon` is no longer used):
   `res/drawable/splash_background.xml`, themes in `res/values/styles.xml` and `res/values-v31/styles.xml` (Android 12+ system
   splash, website as `windowSplashScreenBrandingImage`), then the JS **animated splash** `components/AnimatedSplash.tsx` (Lottie, `lottie-react-native`, file `src/assets/lottie/zaimspend_logo_reveal.json`, same background + website line) plays once over the app and fades out when it has finished and the database is open. Resource changes need a rebuild.
@@ -92,8 +117,8 @@ Main ideas:
 
 ## Data layer (`src/db`)
 
-- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 9`**.
-  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`, v9 `logs` (+ `backfillLogs` for older data / backups without logs).
+- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 12`**.
+  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`, v9 `logs` (+ `backfillLogs` for older data / backups without logs), v10 `reminders`, v11 Perse → Wallet names, v12 reminder pay columns.
   To change the schema: bump the version and add an `if (current < N)` step (use `CREATE … IF NOT EXISTS` / `addColumnIfMissing`).
 - `repo.ts`: books, Perse, bank, categories, sub-categories, entries (`ENTRY_SELECT` joins category/sub/person/firm names),
   dashboard queries, backup export/replace. `listEntriesFor('firm_id' | 'person_id', id)`.

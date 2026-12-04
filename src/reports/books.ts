@@ -287,13 +287,13 @@ export function filterLines(d: BooksReportData): string[] {
   const lines = [`Period: ${periodText(o)}`];
   const scope =
     o.scope === 'all'
-      ? 'All books and Perse'
+      ? 'All books and wallets'
       : o.scope === 'books'
       ? 'All books'
       : o.scope === 'petty'
-      ? 'All Perse'
+      ? 'All wallets'
       : d.ledgers.map(l => l.name).join(', ');
-  lines.push(`Books / Perse: ${scope || 'none'}`);
+  lines.push(`Books / wallets: ${scope || 'none'}`);
   if (o.type !== 'both') lines.push(`Type: ${o.type === 'in' ? 'Cash in' : 'Cash out'} only`);
   if (o.categoryIds.length) lines.push(`Category: ${list(o.categoryIds, n.categories)}`);
   if (o.subcategoryIds.length) lines.push(`Sub-category: ${list(o.subcategoryIds, n.subcategories)}`);
@@ -302,7 +302,7 @@ export function filterLines(d: BooksReportData): string[] {
   if (o.search.trim()) lines.push(`Search: "${o.search.trim()}"`);
   lines.push(`Amounts in ${d.currency}`);
   if (d.transfersLeftOut) {
-    lines.push('Money moved between the books / Perse in this report (e.g. a book funding its Perse) is left out, so it is not counted twice.');
+    lines.push('Money moved between the books / wallets in this report (e.g. a book funding its wallet) is left out, so it is not counted twice.');
   }
   return lines;
 }
@@ -312,7 +312,7 @@ export function reportTitle(d: BooksReportData): string {
   if (o.scope === 'pick' && d.ledgers.length === 1) return `${d.ledgers[0].name}: report`;
   if (o.firmIds.length === 1 && !o.personIds.length) return `${d.names.firms[o.firmIds[0]] ?? 'Firm'}: report`;
   if (o.personIds.length === 1 && !o.firmIds.length) return `${d.names.people[o.personIds[0]] ?? 'Person'}: report`;
-  return 'Books & Perse report';
+  return 'Books & wallets report';
 }
 
 // ---------------------------------------------------------------- PDF
@@ -463,7 +463,7 @@ const time = (iso: string) => {
 function linkedText(e: Entry): string {
   if (e.ledgerKind === 'petty' && e.source === 'bank') return e.type === 'in' ? 'From main account' : 'To main account';
   if (e.ledgerKind === 'petty' && e.source === 'other' && e.type === 'out') return 'Cash removed';
-  if (e.ledgerKind === 'book' && e.linkId) return e.type === 'in' ? 'From Perse' : 'To Perse';
+  if (e.ledgerKind === 'book' && e.linkId) return e.type === 'in' ? 'From wallet' : 'To wallet';
   return '';
 }
 
@@ -472,13 +472,13 @@ export function buildBooksSheets(d: BooksReportData): XSheet[] {
     name: 'Entries',
     widths: [6, 12, 7, 22, 8, 10, 18, 18, 20, 18, 30, 13, 13, 18],
     rows: [
-      ['Sl', 'Date', 'Time', 'Book / Perse', 'Kind', 'Type', 'Category', 'Sub-category', 'Firm', 'Person', 'Note', 'Cash in', 'Cash out', 'Linked'],
+      ['Sl', 'Date', 'Time', 'Book / Wallet', 'Kind', 'Type', 'Category', 'Sub-category', 'Firm', 'Person', 'Note', 'Cash in', 'Cash out', 'Linked'],
       ...d.entries.map((e, i): (XCell | string | number | Date | null)[] => [
         { v: i + 1, s: 'int' },
         new Date(e.at),
         time(e.at),
         e.ledgerName,
-        e.ledgerKind === 'book' ? 'Book' : 'Perse',
+        e.ledgerKind === 'book' ? 'Book' : 'Wallet',
         e.type === 'in' ? 'Cash in' : 'Cash out',
         e.categoryName ?? '',
         e.subcategoryName ?? '',

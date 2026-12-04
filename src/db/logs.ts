@@ -157,6 +157,8 @@ export interface LogFilter {
   /** ISO times, [from, to). */
   from?: string;
   to?: string;
+  /** 'main': everything but Kanks (Home Logs). 'kanks': Kanks only. Omitted: all. */
+  scope?: 'main' | 'kanks';
 }
 
 const toLog = (r: any): LogRow => ({
@@ -189,6 +191,8 @@ export async function listLogs(f: LogFilter = {}): Promise<LogRow[]> {
     where.push('at < ?');
     params.push(f.to);
   }
+  if (f.scope === 'kanks') where.push("place_kind = 'kank'");
+  else if (f.scope === 'main') where.push("(place_kind IS NULL OR place_kind <> 'kank')");
   const rows = await query(
     `SELECT * FROM logs ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY at DESC, rowid DESC LIMIT 2000`,
     params,
@@ -211,7 +215,7 @@ export const LOG_WHAT_LABEL: Record<LogWhat, string> = {
   loan: 'Kanks loan',
   payment: 'Kanks payment',
   book: 'Book',
-  perse: 'Perse',
+  perse: 'Wallet',
 };
 
 /** Everything a search can match on one log line. */

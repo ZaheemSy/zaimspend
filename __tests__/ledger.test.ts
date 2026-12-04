@@ -66,7 +66,7 @@ test('bank, books and Perse stay consistent', async () => {
   // Category breakdown
   const outRows = await repo.categoryBreakdown({ kind: 'book', id: shop }, 'out');
   expect(outRows.map(r => [r.name, r.total])).toEqual([
-    ['Perse', AED(6000)],
+    ['Wallet', AED(6000)],
     ['Rent', AED(3000)],
   ]);
 
@@ -109,7 +109,7 @@ test('any number of independent Perse wallets', async () => {
 
   const list = await repo.listPrivatePetties();
   expect(list.map(p => [p.name, p.balance])).toEqual([
-    ['Perse', 0],
+    ['Wallet', 0],
     ['Driver', AED(1700)],
     ['Office', AED(700)],
   ]);
@@ -118,7 +118,7 @@ test('any number of independent Perse wallets', async () => {
   expect(act.find(a => a.kind === 'petty')?.pettyName).toBe('Driver');
 
   // Independent wallets show up for quick entry
-  expect((await repo.listLedgers()).filter(l => !l.bookId).map(l => l.name)).toEqual(['Perse', 'Driver', 'Office']);
+  expect((await repo.listLedgers()).filter(l => !l.bookId).map(l => l.name)).toEqual(['Wallet', 'Driver', 'Office']);
 
   // Deleting a wallet puts its bank funding back
   await repo.deletePrivatePetty(driver);
@@ -279,6 +279,14 @@ test('logs: added, edited, deleted and returned are kept, also after the entry i
   expect(logs[5].category).toBe('Food');
   expect(logs[5].detail).toContain('returns');
 
+  // Home logs leave Kanks out; the Kanks log has Kanks only.
+  const main = await listLogs({ scope: 'main' });
+  const kanksOnly = await listLogs({ scope: 'kanks' });
+  expect(main.some((l: any) => l.placeKind === 'kank')).toBe(false);
+  expect(kanksOnly.length).toBeGreaterThan(0);
+  expect(kanksOnly.every((l: any) => l.placeKind === 'kank')).toBe(true);
+  expect(main.length + kanksOnly.length).toBe(all.length);
+
   // A blocked change is not logged (the whole change is undone).
   const n = (await listLogs()).length;
   await expect(repo.addEntry({ kind: 'petty', id: perse, type: 'out', amount: AED(999), categoryId: null })).rejects.toThrow();
@@ -289,4 +297,72 @@ test('logs: added, edited, deleted and returned are kept, also after the entry i
   expect(snap.logs?.length).toBe(n);
   await repo.replaceAll(snap);
   expect((await listLogs()).length).toBe(n);
+});
+
+test('an older backup that still says "Perse" comes back as "Wallet"; names the user chose stay', async () => {
+  const book = await repo.createBook('Shop R');
+  const mine = await repo.createPrivatePetty('Perse money');
+  const snap: any = await repo.exportAll();
+  // Make it look like a backup from before the rename.
+  snap.categories = snap.categories.map((c: any) => (c.id === 'cat_petty' ? { ...c, name: 'Perse' } : c));
+  snap.petty_wallets = snap.petty_wallets.map((p: any) =>
+    p.id === 'petty_private' ? { ...p, name: 'Perse' } : p.book_id === book ? { ...p, name: 'Shop R Perse' } : p,
+  );
+  await repo.replaceAll(snap);
+  const { query } = require('../src/db/database');
+  const name = async (where: string, arg: string) =>
+    (await query(`SELECT name FROM petty_wallets WHERE ${where} = ?`, [arg]))[0]?.name;
+  if (snap.petty_wallets.some((p: any) => p.id === 'petty_private')) expect(await name('id', 'petty_private')).toBe('Wallet');
+  expect(await name('book_id', book)).toBe('Shop R Wallet');
+  expect(await name('id', mine)).toBe('Perse money');
+  expect((await repo.listCategories()).find(c => c.id === 'cat_petty')?.name).toBe('Wallet');
+  expect(mine).toBeTruthy();
+});
+
+test('book cash out with category Wallet goes into that book\'s wallet', async () => {
+  const id = await repo.createBook('Wallet test book');
+  const book = (await repo.getBook(id))!;
+  const bookRef = { kind: 'book' as const, id };
+  const walletRef = { kind: 'petty' as const, id: book.pettyId };
+  const bank0 = (await repo.getBank()).balance;
+
+  const entryId = await repo.addEntry({ ...bookRef, type: 'out', amount: AED(300), categoryId: 'cat_petty', note: 'for the week' });
+
+  // Wallet: money added, taken from the main account
+  const wallet = await repo.getLedgerSummary(walletRef);
+  expect(wallet).toMatchObject({ totalIn: AED(300), balance: AED(300) });
+  const added = await repo.getEntry(entryId);
+  expect(added).toMatchObject({ ledgerKind: 'petty', type: 'in', source: 'bank', categoryId: null });
+  // Book: one linked "Wallet" cash out; the bank goes down through the book
+  const lines = await repo.listEntries(bookRef);
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toMatchObject({ type: 'out', amount: AED(300), categoryId: 'cat_petty', subcategoryId: null, linkId: entryId });
+  expect((await repo.getBank()).balance).toBe(bank0 - AED(300));
+
+  // Deleting the book line removes both sides
+  await repo.deleteEntry(lines[0].id);
+  expect((await repo.getLedgerSummary(walletRef)).balance).toBe(0);
+  expect((await repo.getBank()).balance).toBe(bank0);
+});
+
+test('wallet rule: 100 added, 90 spent -> only 10 can be spent until more cash is added', async () => {
+  const id = await repo.createBook('Rule book');
+  const book = (await repo.getBook(id))!;
+  const wallet = { kind: 'petty' as const, id: book.pettyId };
+  // 100 into the book's wallet from the book (Cash out, category Wallet)
+  await repo.addEntry({ kind: 'book', id, type: 'out', amount: AED(100), categoryId: 'cat_petty' });
+  await repo.addEntry({ ...wallet, type: 'out', amount: AED(90), categoryId: 'cat_food' });
+  // more than the 10 left: refused, nothing saved
+  await expect(repo.addEntry({ ...wallet, type: 'out', amount: AED(11), categoryId: 'cat_food' })).rejects.toThrow('Only 10.00 left');
+  expect((await repo.getLedgerSummary(wallet)).balance).toBe(AED(10));
+  // exactly what is left: fine
+  await repo.addEntry({ ...wallet, type: 'out', amount: AED(10), categoryId: 'cat_food' });
+  await expect(repo.addEntry({ ...wallet, type: 'out', amount: AED(1), categoryId: null })).rejects.toThrow('Nothing left');
+  // after Add cash (Money added tab) it can be spent again
+  await repo.addEntry({ ...wallet, type: 'in', amount: AED(20), categoryId: null, fromMain: false });
+  await repo.addEntry({ ...wallet, type: 'out', amount: AED(20), categoryId: 'cat_food' });
+  // and after money from the book
+  await repo.addEntry({ kind: 'book', id, type: 'out', amount: AED(5), categoryId: 'cat_petty' });
+  await repo.addEntry({ ...wallet, type: 'out', amount: AED(5), categoryId: null });
+  expect((await repo.getLedgerSummary(wallet)).balance).toBe(0);
 });

@@ -14,7 +14,7 @@ export function PettyFormScreen({ route, navigation }: RootScreenProps<'PettyFor
   const [saving, setSaving] = useState(false);
 
   useLayoutEffect(() => {
-    navigation.setOptions({ title: id ? 'Edit Perse' : 'New Perse' });
+    navigation.setOptions({ title: id ? 'Edit wallet' : 'New wallet' });
   }, [navigation, id]);
 
   useEffect(() => {
@@ -63,7 +63,7 @@ export function PettyFormScreen({ route, navigation }: RootScreenProps<'PettyFor
     <Screen>
       <Card>
         <Field
-          label="Perse name"
+          label="Wallet name"
           value={name}
           onChangeText={t => {
             setName(t);
@@ -81,7 +81,7 @@ export function PettyFormScreen({ route, navigation }: RootScreenProps<'PettyFor
         ) : null}
         {error ? <Text style={{ color: colors.danger, marginBottom: 8 }}>{error}</Text> : null}
         <Button
-          title={id ? 'Save' : 'Create Perse'}
+          title={id ? 'Save' : 'Create wallet'}
           icon="check"
           color={colors.warn}
           onPress={save}
@@ -89,7 +89,7 @@ export function PettyFormScreen({ route, navigation }: RootScreenProps<'PettyFor
           disabled={!name.trim()}
         />
       </Card>
-      {id ? <Button title="Delete Perse" icon="trash" kind="danger" onPress={remove} /> : null}
+      {id ? <Button title="Delete wallet" icon="trash" kind="danger" onPress={remove} /> : null}
     </Screen>
   );
 }

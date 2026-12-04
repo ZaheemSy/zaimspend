@@ -22,6 +22,7 @@ export function DateField({
   optional,
   placeholder = 'No date',
   accent = colors.primary,
+  future,
 }: {
   label: string;
   value: Date | null;
@@ -29,6 +30,8 @@ export function DateField({
   optional?: boolean;
   placeholder?: string;
   accent?: string;
+  /** Shortcuts Today / Tomorrow (for due days) instead of Today / Yesterday. */
+  future?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const today = startOfDay();
@@ -36,6 +39,11 @@ export function DateField({
     ? [
         { label: 'In 1 week', date: new Date(today.getTime() + 7 * DAY_MS) },
         { label: 'In 1 month', date: new Date(today.getFullYear(), today.getMonth() + 1, today.getDate()) },
+      ]
+    : future
+    ? [
+        { label: 'Today', date: today },
+        { label: 'Tomorrow', date: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1) },
       ]
     : [
         { label: 'Today', date: today },

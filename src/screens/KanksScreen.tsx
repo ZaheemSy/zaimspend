@@ -23,6 +23,23 @@ export function KanksScreen({ navigation }: RootScreenProps<'Kanks'>) {
       headerRight: () => (
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Pressable
+            onPress={() => navigation.navigate('Logs', { kanks: true })}
+            hitSlop={8}
+            accessibilityLabel="Kanks log"
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              backgroundColor: colors.purpleSoft,
+              borderRadius: 999,
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              marginRight: 18,
+              opacity: pressed ? 0.75 : 1,
+            })}>
+            <Icon name="history" size={16} color={colors.purple} strokeWidth={2.4} />
+            <Text style={{ color: colors.purple, fontWeight: '800', fontSize: 14, marginLeft: 5 }}>Log</Text>
+          </Pressable>
+          <Pressable
             onPress={() => navigation.navigate('KanksReport')}
             hitSlop={10}
             accessibilityLabel="Export report"

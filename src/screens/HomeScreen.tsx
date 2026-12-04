@@ -7,6 +7,7 @@ import {
   booksOverview,
   EntryType,
   byRecent,
+  getBank,
   listBooks,
   listPrivatePetties,
   listRecentEntries,
@@ -52,6 +53,10 @@ export function HomeScreen() {
   const petties = useLiveQuery(() => listPrivatePetties());
   const month = useLiveQuery(() => booksOverview(monthStart), [monthStart]);
   const recent = useLiveQuery(() => listRecentEntries(6));
+  const bank = useLiveQuery(() => getBank());
+  // Cash in all wallets: independent ones + each book's own wallet.
+  const walletTotal =
+    (petties ?? []).reduce((t, p) => t + p.balance, 0) + (books ?? []).reduce((t, b) => t + b.pettyBalance, 0);
   const [cash, setCash] = useState<EntryType | null>(null);
   // "Create book" from the no-books pop-up: which pop-up (Cash in / Cash out) to go back to after
   const [newBook, setNewBook] = useState<EntryType | null>(null);
@@ -63,12 +68,26 @@ export function HomeScreen() {
       {/* Banner */}
       <View style={s.banner}>
         <View style={s.bannerText}>
-          <Text style={s.bannerTitle}>Track your Expenses easily!</Text>
-          <Text style={s.bannerSub}>
-            Add cash in, cash out and see where your money goes.
-          </Text>
+          <Pressable onPress={() => nav.navigate('Tabs', { screen: 'Bank' })} hitSlop={6}>
+            <Text style={s.bannerLabel} numberOfLines={1}>
+              {bank?.name ?? 'Bank balance'}
+            </Text>
+            <Text
+              style={[s.bannerAmount, (bank?.balance ?? 0) < 0 && { color: colors.cashOut }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {formatMoney(bank?.balance ?? 0, currency)}
+            </Text>
+          </Pressable>
+          <Pressable onPress={() => nav.navigate('PettyList')} hitSlop={6} style={s.bannerWallet}>
+            <Icon name="wallet" size={14} color="#4B5563" />
+            <Text style={s.bannerSub} numberOfLines={1} adjustsFontSizeToFit>
+              {'  '}Wallets {formatMoney(walletTotal, currency)}
+            </Text>
+          </Pressable>
           <Pressable
-            onPress={() => nav.navigate('Logs')}
+            onPress={() => nav.navigate('Logs', { kanks: false })}
             style={({ pressed }) => [s.bannerBtn, pressed && { opacity: 0.85 }]}
           >
             <Icon name="history" size={17} color={colors.text} strokeWidth={2.6} />
@@ -109,7 +128,7 @@ export function HomeScreen() {
           onPress={() => nav.navigate('Books')}
         />
         <Tile
-          label="Perse"
+          label="Wallet"
           icon="wallet"
           color={colors.warn}
           bg={colors.yellowSoft}
@@ -160,7 +179,7 @@ export function HomeScreen() {
         ))}
 
       {/* Perse: only the one money was last added to (all of them are on the Perse tab) */}
-      <SectionTitle>Perse</SectionTitle>
+      <SectionTitle>Wallet</SectionTitle>
       {petties && petties.length === 0 ? (
         <Pressable
           onPress={() => nav.navigate('PettyForm')}
@@ -170,7 +189,7 @@ export function HomeScreen() {
             <Icon name="wallet" size={20} color={colors.warn} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={s.bookName}>Add a Perse</Text>
+            <Text style={s.bookName}>Add a wallet</Text>
             <Text style={s.sub}>Independent, not attached to any book</Text>
           </View>
           <Icon name="plus" size={20} color={colors.warn} />
@@ -269,7 +288,7 @@ export function BookCard({
             {b.name}
           </Text>
           <Text style={s.sub}>
-            {b.count} entr{b.count === 1 ? 'y' : 'ies'} · Perse{' '}
+            {b.count} entr{b.count === 1 ? 'y' : 'ies'} · Wallet{' '}
             {formatMoney(b.pettyBalance, currency)}
           </Text>
         </View>
@@ -336,13 +355,10 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 1,
   },
-  bannerTitle: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: colors.text,
-    lineHeight: 27,
-  },
-  bannerSub: { fontSize: 13, color: '#4B5563', marginTop: 6, lineHeight: 18 },
+  bannerLabel: { fontSize: 13, color: '#4B5563', fontWeight: '700' },
+  bannerAmount: { fontSize: 26, fontWeight: '900', color: colors.text, marginTop: 2 },
+  bannerWallet: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
+  bannerSub: { flexShrink: 1, fontSize: 14, color: '#4B5563', fontWeight: '700' },
   bannerBtn: {
     flexDirection: 'row',
     alignItems: 'center',

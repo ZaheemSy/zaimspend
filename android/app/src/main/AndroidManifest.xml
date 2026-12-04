@@ -1,6 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Payment reminders (ReminderAlarms.kt) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
       android:name=".MainApplication"
@@ -73,6 +77,16 @@
         <meta-data
           android:name="android.appwidget.provider"
           android:resource="@xml/widgetprovider_zaim" />
+      </receiver>
+
+      <!-- Payment reminders: the alarm itself, and setting the alarms again after a restart / update. -->
+      <receiver android:name=".ReminderReceiver" android:exported="false" />
+      <receiver android:name=".ReminderBootReceiver" android:exported="false">
+        <intent-filter>
+          <action android:name="android.intent.action.BOOT_COMPLETED" />
+          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+          <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+        </intent-filter>
       </receiver>
 
       <!-- Shares exported reports (PDF / Excel) written to the app cache. -->

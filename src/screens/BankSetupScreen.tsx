@@ -6,10 +6,13 @@ import { Button, Card, Field, Screen } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { colors } from '../theme';
 import { parseAmount } from '../utils/money';
-import type { RootScreenProps } from '../navigation/types';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../navigation/types';
 
-/** First run: record what is already in the bank. */
-export function BankSetupScreen({ navigation }: RootScreenProps<'BankSetup'>) {
+/** Shown on the Bank tab until the bank is set up: record what is already in the bank. */
+export function BankSetupView() {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const currency = useStore(s => s.currency);
   const [name, setName] = useState('Main account');
   const [amount, setAmount] = useState('');
@@ -25,7 +28,7 @@ export function BankSetupScreen({ navigation }: RootScreenProps<'BankSetup'>) {
     setSaving(true);
     await setupBank({ name, amount: parsed });
     await dataChanged();
-    navigation.replace('Tabs');
+    setSaving(false);
   };
 
   /** Skip: the account starts at 0; the real balance can be added later as a Deposit on the Bank tab. */
@@ -33,7 +36,7 @@ export function BankSetupScreen({ navigation }: RootScreenProps<'BankSetup'>) {
     setSaving(true);
     await setupBank({ name, amount: 0 });
     await dataChanged();
-    navigation.replace('Tabs');
+    setSaving(false);
   };
 
   return (
@@ -62,7 +65,7 @@ export function BankSetupScreen({ navigation }: RootScreenProps<'BankSetup'>) {
           style={{ fontSize: 24, fontWeight: '700' }}
         />
         {error ? <Text style={{ color: colors.danger, marginBottom: 8 }}>{error}</Text> : null}
-        <Button title="Continue" icon="check" onPress={save} loading={saving} />
+        <Button title="Continue" icon="check" color={colors.bank} onPress={save} loading={saving} />
       </Card>
       <Button title="Skip for now" kind="ghost" icon="chevron-right" onPress={skip} disabled={saving} />
       <Text style={s.skipNote}>Starts at 0. Add your balance later with Deposit on the Bank tab.</Text>
