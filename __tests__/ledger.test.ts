@@ -31,21 +31,19 @@ const AED = (n: number) => n * 100;
 
 test('bank, books and Perse stay consistent', async () => {
   await initDb();
-  expect((await repo.getBank()).isSetup).toBe(false);
-
-  await repo.setupBank({ name: 'Main', amount: AED(1000000) });
-  expect((await repo.getBank()).balance).toBe(AED(1000000));
+  // The bank is only the total of the books.
+  expect((await repo.getBank()).balance).toBe(0);
 
   const shop = await repo.createBook('Shop');
   await repo.addEntry({ kind: 'book', id: shop, type: 'in', amount: AED(20000), categoryId: 'cat_in_sales' });
   await repo.addEntry({ kind: 'book', id: shop, type: 'out', amount: AED(3000), categoryId: 'cat_rent' });
-  expect((await repo.getBank()).balance).toBe(AED(1017000));
+  expect((await repo.getBank()).balance).toBe(AED(17000));
 
   // Book Perse funded from the main account
   const book = (await repo.getBook(shop))!;
   const pettyRef = { kind: 'petty' as const, id: book.pettyId };
   const pid = await repo.addEntry({ ...pettyRef, type: 'in', amount: AED(5000), categoryId: null, fromMain: true });
-  expect((await repo.getBank()).balance).toBe(AED(1012000));
+  expect((await repo.getBank()).balance).toBe(AED(12000));
   const bookOuts = await repo.listEntries({ kind: 'book', id: shop }, { type: 'out' });
   expect(bookOuts.find(e => e.categoryId === 'cat_petty')?.amount).toBe(AED(5000));
   expect((await repo.getLedgerSummary(pettyRef)).balance).toBe(AED(5000));
@@ -53,15 +51,15 @@ test('bank, books and Perse stay consistent', async () => {
   // Perse spending does not touch the bank or the book
   const spend = await repo.addEntry({ ...pettyRef, type: 'out', amount: AED(1200), categoryId: 'cat_food' });
   expect((await repo.getLedgerSummary(pettyRef)).balance).toBe(AED(3800));
-  expect((await repo.getBank()).balance).toBe(AED(1012000));
+  expect((await repo.getBank()).balance).toBe(AED(12000));
 
   // Perse from elsewhere
   await repo.addEntry({ ...pettyRef, type: 'in', amount: AED(500), categoryId: null, fromMain: false });
-  expect((await repo.getBank()).balance).toBe(AED(1012000));
+  expect((await repo.getBank()).balance).toBe(AED(12000));
 
   // Editing the funded amount mirrors to the book line
   await repo.updateEntry(pid, { amount: AED(6000) });
-  expect((await repo.getBank()).balance).toBe(AED(1011000));
+  expect((await repo.getBank()).balance).toBe(AED(11000));
 
   // Category breakdown
   const outRows = await repo.categoryBreakdown({ kind: 'book', id: shop }, 'out');
@@ -70,14 +68,13 @@ test('bank, books and Perse stay consistent', async () => {
     ['Rent', AED(3000)],
   ]);
 
-  // Private Perse linked to the bank
+  // An independent wallet is not tied to the bank: "from main" is ignored, nothing shows in the bank
   const priv = { kind: 'petty' as const, id: PRIVATE_PETTY_ID };
   const privId = await repo.addEntry({ ...priv, type: 'in', amount: AED(1000), categoryId: null, fromMain: true });
-  expect((await repo.getBank()).balance).toBe(AED(1010000));
-  const act = await repo.listBankActivity();
-  expect(act.some(a => a.kind === 'petty' && a.amount === AED(1000))).toBe(true);
+  expect((await repo.getBank()).balance).toBe(AED(11000));
+  expect(await repo.getEntry(privId)).toMatchObject({ source: 'other', linkId: null });
+  expect((await repo.listBankActivity()).every(a => a.src === 'book')).toBe(true);
   await repo.deleteEntry(privId);
-  expect((await repo.getBank()).balance).toBe(AED(1011000));
 
   // Deleting the book line removes the Perse-in too (not while that would take the Perse below 0)
   const line = (await repo.listEntries({ kind: 'book', id: shop }, { categoryId: 'cat_petty' }))[0];
@@ -86,17 +83,17 @@ test('bank, books and Perse stay consistent', async () => {
   await repo.deleteEntry(spend);
   await repo.deleteEntry(line.id);
   expect(await repo.getEntry(pid)).toBeNull();
-  expect((await repo.getBank()).balance).toBe(AED(1017000));
+  expect((await repo.getBank()).balance).toBe(AED(17000));
 
   // Backup round trip
   const snap = await repo.exportAll();
   await repo.replaceAll(snap);
-  expect((await repo.getBank()).balance).toBe(AED(1017000));
+  expect((await repo.getBank()).balance).toBe(AED(17000));
   expect((await repo.listBooks()).length).toBe(1);
 
   // Deleting the book removes its effect on the bank
   await repo.deleteBook(shop);
-  expect((await repo.getBank()).balance).toBe(AED(1000000));
+  expect((await repo.getBank()).balance).toBe(0);
 });
 
 test('any number of independent Perse wallets', async () => {
@@ -113,16 +110,12 @@ test('any number of independent Perse wallets', async () => {
     ['Driver', AED(1700)],
     ['Office', AED(700)],
   ]);
-  expect((await repo.getBank()).balance).toBe(start - AED(2000));
-  const act = await repo.listBankActivity();
-  expect(act.find(a => a.kind === 'petty')?.pettyName).toBe('Driver');
+  expect((await repo.getBank()).balance).toBe(start);
 
   // Independent wallets show up for quick entry
   expect((await repo.listLedgers()).filter(l => !l.bookId).map(l => l.name)).toEqual(['Wallet', 'Driver', 'Office']);
 
-  // Deleting a wallet puts its bank funding back
   await repo.deletePrivatePetty(driver);
-  expect((await repo.getBank()).balance).toBe(start);
   expect((await repo.listPrivatePetties()).length).toBe(2);
   await repo.deletePrivatePetty(PRIVATE_PETTY_ID);
   await repo.deletePrivatePetty(office);
@@ -151,9 +144,11 @@ test('a Perse never goes below 0', async () => {
   expect((await repo.getLedgerSummary(ref)).balance).toBe(AED(300));
 });
 
-test('Remove cash: back to the main account or elsewhere, not counted as spending', async () => {
-  const w = await repo.createPrivatePetty('Remove');
-  const ref = { kind: 'petty' as const, id: w };
+test('Remove cash: from a book wallet back to its book, from an independent wallet just out; not spending', async () => {
+  const shop = await repo.createBook('Remove book');
+  const ref = { kind: 'petty' as const, id: (await repo.getBook(shop))!.pettyId };
+  const bookRef = { kind: 'book' as const, id: shop };
+  await repo.addEntry({ ...bookRef, type: 'in', amount: AED(1000), categoryId: null });
   const bank0 = (await repo.getBank()).balance;
   await repo.addEntry({ ...ref, type: 'in', amount: AED(500), categoryId: null, fromMain: true });
   await repo.addEntry({ ...ref, type: 'out', amount: AED(100), categoryId: 'cat_food' });
@@ -165,16 +160,25 @@ test('Remove cash: back to the main account or elsewhere, not counted as spendin
 
   expect(await repo.getLedgerSummary(ref)).toMatchObject({ totalIn: AED(500), totalOut: AED(100), removed: AED(200), balance: AED(200) });
   expect((await repo.getBank()).balance).toBe(bank0 - AED(500) + AED(150));
+  expect((await repo.getLedgerSummary(bookRef)).balance).toBe(AED(1000) - AED(500) + AED(150));
   expect((await repo.categoryBreakdown(ref, 'out')).map(r => r.total)).toEqual([AED(100)]);
-  const p = (await repo.listPrivatePetties()).find(x => x.id === w)!;
-  expect([p.totalOut, p.removed, p.balance]).toEqual([AED(100), AED(200), AED(200)]);
 
-  // Editing / deleting the removal is mirrored in the bank
+  // Editing / deleting the removal is mirrored in the book (and so the bank)
   await repo.updateEntry(back, { amount: AED(100) });
   expect((await repo.getBank()).balance).toBe(bank0 - AED(500) + AED(100));
   await repo.deleteEntry(back);
   expect((await repo.getBank()).balance).toBe(bank0 - AED(500));
   expect((await repo.getLedgerSummary(ref)).balance).toBe(AED(350));
+
+  // Independent wallet: add / remove never touch the bank
+  const w = await repo.createPrivatePetty('Remove');
+  const own = { kind: 'petty' as const, id: w };
+  const bank1 = (await repo.getBank()).balance;
+  await repo.addEntry({ ...own, type: 'in', amount: AED(300), categoryId: null, fromMain: false });
+  await repo.addEntry({ ...own, type: 'out', amount: AED(100), categoryId: null, fromMain: false });
+  expect((await repo.getBank()).balance).toBe(bank1);
+  const p = (await repo.listPrivatePetties()).find(x => x.id === w)!;
+  expect([p.totalIn, p.totalOut, p.removed, p.balance]).toEqual([AED(300), 0, AED(100), AED(200)]);
 });
 
 test('Returned: money goes back to the Perse, the spend stays, totals and categories come down', async () => {
@@ -365,4 +369,32 @@ test('wallet rule: 100 added, 90 spent -> only 10 can be spent until more cash i
   await repo.addEntry({ kind: 'book', id, type: 'out', amount: AED(5), categoryId: 'cat_petty' });
   await repo.addEntry({ ...wallet, type: 'out', amount: AED(5), categoryId: null });
   expect((await repo.getLedgerSummary(wallet)).balance).toBe(0);
+});
+
+test('v13: old bank links of independent wallets are undone, book wallets keep theirs', async () => {
+  const { run, query, transaction, unlinkWalletsFromBank, MAIN_BANK_ID } = require('../src/db/database');
+  const w = await repo.createPrivatePetty('Old linked');
+  const now = new Date().toISOString();
+  // How it was saved before: a wallet cash in "from main account" and its bank withdrawal.
+  await run(
+    `INSERT INTO entries (id, ledger_kind, ledger_id, type, amount, category_id, note, at, source, link_id, created_at, updated_at)
+     VALUES ('old_in', 'petty', ?, 'in', 4000, NULL, NULL, ?, 'bank', 'old_bank', ?, ?)`,
+    [w, now, now, now],
+  );
+  await run(
+    `INSERT INTO bank_txns (id, account_id, type, kind, amount, note, at, link_id, created_at)
+     VALUES ('old_bank', ?, 'out', 'petty', 4000, NULL, ?, 'old_in', ?)`,
+    [MAIN_BANK_ID, now, now],
+  );
+  const shop = await repo.createBook('Keeps link');
+  const bw = (await repo.getBook(shop))!.pettyId;
+  await repo.addEntry({ kind: 'book', id: shop, type: 'in', amount: AED(100), categoryId: null });
+  const bookIn = await repo.addEntry({ kind: 'petty', id: bw, type: 'in', amount: AED(50), categoryId: null, fromMain: true });
+
+  await transaction(unlinkWalletsFromBank);
+  expect(await repo.getEntry('old_in')).toMatchObject({ source: 'other', linkId: null, amount: 4000 });
+  expect(await query("SELECT id FROM bank_txns WHERE id = 'old_bank'")).toHaveLength(0);
+  expect((await repo.getLedgerSummary({ kind: 'petty', id: w })).balance).toBe(4000);
+  expect(await repo.getEntry(bookIn)).toMatchObject({ source: 'bank' });
+  expect((await repo.getEntry(bookIn))!.linkId).toBeTruthy();
 });

@@ -181,11 +181,10 @@ test('Paid records the money where asked; Undo removes it; a failed record chang
   await expect(rem.payReminder(bill, { kind: 'petty', targetId: w, amount: AED(300), at: '2027-03-09T12:00:00.000Z' })).rejects.toThrow();
   expect((await rem.getReminder(bill))!.dueDay).toBe('2027-03-10');
 
-  // Bank withdrawal.
-  const r2 = await rem.payReminder(bill, { kind: 'bank', amount: AED(250), at: '2027-03-09T12:00:00.000Z' });
-  expect((await repo.getBank()).balance).toBe(bankBefore - AED(250));
-  await rem.undoPayReminder(bill, r2.state, r2.record);
-  expect((await repo.getBank()).balance).toBe(bankBefore);
+  // A saved "bank" choice (no longer offered) reads as nothing picked.
+  const { run } = require('../src/db/database');
+  await run("UPDATE reminders SET pay_kind = 'bank' WHERE id = ?", [bill]);
+  expect((await rem.getReminder(bill))!.payKind).toBeNull();
 
   // Kanks: paying back a new person.
   const loan = await mk('Loan from Ali', 'none');

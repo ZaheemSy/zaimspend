@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { Chip, styles as ui } from './ui';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button, matches, SearchBar, styles as ui } from './ui';
 import { Icon, CATEGORY_ICON_KEYS } from './Icon';
-import { addCategory, addSubcategory, EntryType } from '../db/repo';
-import { dataChanged, usePickableCategories, useStore } from '../store/useStore';
-import { colors, CATEGORY_COLORS } from '../theme';
+import { addCategory, addSubcategory, categoryRecency, EntryType } from '../db/repo';
+import { dataChanged, useLiveQuery, usePickableCategories, useStore } from '../store/useStore';
+import { colors, radius, CATEGORY_COLORS } from '../theme';
 import { PETTY_CATEGORY_ID } from '../db/database';
 
 /** Horizontal strip of icons to choose from. */
@@ -34,12 +35,160 @@ export function IconPicker({ value, onChange, color }: { value: string; onChange
   );
 }
 
-/**
- * Category chips for a cash in or cash out + "None" + "New" (creates a custom category inline).
- * value === null means "None".
- */
-const PINNED_OUT = ['cat_food', 'cat_transport', 'cat_fuel'];
+type Tab = 'choose' | 'add';
 
+/** Most recently added / used first (see categoryRecency), then the usual order. */
+function byRecency<T extends { id: string }>(list: T[], recency: Record<string, string> | undefined): T[] {
+  if (!recency) return list;
+  return list
+    .map((x, i) => ({ x, i, t: recency[x.id] ?? '' }))
+    .sort((a, b) => (a.t < b.t ? 1 : a.t > b.t ? -1 : a.i - b.i))
+    .map(o => o.x);
+}
+
+/** The pill shown in a form: the picked one (icon + name) or a placeholder; opens the sheet. */
+function Pill({
+  label,
+  icon,
+  color,
+  empty,
+  onPress,
+}: {
+  label: string;
+  icon?: string;
+  color: string;
+  empty: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable onPress={onPress} style={[s.pill, { borderColor: empty ? colors.border : color }, !empty && { backgroundColor: color + '14' }]}>
+      {icon ? <Icon name={icon} size={16} color={empty ? colors.sub : color} /> : null}
+      <Text style={[s.pillText, { color: empty ? colors.sub : colors.text }]} numberOfLines={1}>
+        {label}
+      </Text>
+      <Icon name="chevron-down" size={16} color={colors.sub} />
+    </Pressable>
+  );
+}
+
+/** Bottom sheet with two tabs (Choose / Add new) and Cancel / OK at the bottom. */
+function Sheet({
+  visible,
+  title,
+  tab,
+  onTab,
+  addLabel,
+  onCancel,
+  onOk,
+  okLabel,
+  saving,
+  children,
+}: {
+  visible: boolean;
+  title: string;
+  tab: Tab;
+  onTab: (t: Tab) => void;
+  addLabel: string;
+  onCancel: () => void;
+  onOk: () => void;
+  okLabel: string;
+  saving?: boolean;
+  children: React.ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
+      {/* No KeyboardAvoidingView: Android already resizes the pop-up for the keyboard; both together made it shake. */}
+      <View style={{ flex: 1 }}>
+        <Pressable style={s.overlay} onPress={onCancel} />
+        <View style={s.sheet}>
+          <View style={s.head}>
+            <Text style={s.title} numberOfLines={1}>
+              {title}
+            </Text>
+            <Pressable onPress={onCancel} hitSlop={12} accessibilityLabel="Close">
+              <Icon name="x" size={22} color={colors.sub} />
+            </Pressable>
+          </View>
+          <View style={s.tabs}>
+            {(
+              [
+                { k: 'choose', label: 'Choose', icon: 'search' },
+                { k: 'add', label: addLabel, icon: 'plus' },
+              ] as const
+            ).map(t => (
+              <Pressable key={t.k} onPress={() => onTab(t.k)} style={[s.tab, tab === t.k && s.tabOn]}>
+                <Icon name={t.icon} size={15} color={tab === t.k ? colors.primary : colors.sub} />
+                <Text style={[s.tabText, tab === t.k && { color: colors.text }]} numberOfLines={1}>
+                  {t.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={{ flex: 1 }}>{children}</View>
+          <View style={[s.footer, { paddingBottom: 12 + insets.bottom }]}>
+            <Button title="Cancel" kind="secondary" onPress={onCancel} style={{ flex: 1, marginRight: 8 }} />
+            <Button title={okLabel} icon="check" onPress={onOk} loading={saving} style={{ flex: 1 }} />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/** One row of the Choose list. */
+function Row({
+  icon,
+  color,
+  name,
+  sub,
+  selected,
+  onPress,
+}: {
+  icon?: string;
+  color: string;
+  name: string;
+  sub?: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable onPress={onPress} style={[s.row, selected && { backgroundColor: color + '14', borderColor: color }]}>
+      <View style={[s.rowIcon, { backgroundColor: color + '22' }]}>
+        <Icon name={icon ?? 'tag'} size={18} color={color} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.rowName} numberOfLines={1}>
+          {name}
+        </Text>
+        {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
+      </View>
+      {selected ? <Icon name="check" size={20} color={color} /> : null}
+    </Pressable>
+  );
+}
+
+/** "Nothing found" + a shortcut to add what was typed. */
+function NotFound({ query, what, onAdd }: { query: string; what: string; onAdd: () => void }) {
+  return (
+    <View style={{ alignItems: 'center', paddingVertical: 24 }}>
+      <Text style={s.rowSub}>
+        No {what} named "{query.trim()}"
+      </Text>
+      <Pressable onPress={onAdd} style={s.addLink}>
+        <Icon name="plus" size={16} color={colors.primary} />
+        <Text style={s.addLinkText}>Add "{query.trim()}"</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * Category for a cash in or cash out: a pill that opens a sheet. Choose tab: search, "None" (and "Wallet" for a book
+ * cash out), categories with the most recently added / used first. Add new tab: name, icon, colour and an optional
+ * first sub-category; OK there saves it and goes back to Choose with it picked. OK at Choose applies the pick.
+ * value === null means "None". onChange gets the new sub-category too when one was added with the category.
+ */
 export function CategoryPicker({
   type,
   value,
@@ -48,104 +197,196 @@ export function CategoryPicker({
 }: {
   type: EntryType;
   value: string | null;
-  onChange: (id: string | null) => void;
+  onChange: (id: string | null, subcategoryId?: string | null) => void;
   /** Book cash out: also offer "Wallet" (money moved into the book's own wallet). */
   walletOption?: boolean;
 }) {
   const categories = usePickableCategories(type);
-  const [more, setMore] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const all = useStore(st => st.categories);
+  const subs = useStore(st => st.subcategories);
+  const [open, setOpen] = useState(false);
+  const recency = useLiveQuery(() => (open ? categoryRecency() : Promise.resolve(undefined)), [open]);
+  const [tab, setTab] = useState<Tab>('choose');
+  const [draft, setDraft] = useState<string | null>(value);
+  const [draftSub, setDraftSub] = useState<string | null | undefined>(undefined);
+  const [q, setQ] = useState('');
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('tag');
-  const [color] = useState(() => CATEGORY_COLORS[Math.floor(Math.random() * CATEGORY_COLORS.length)]);
+  const [color, setColor] = useState(CATEGORY_COLORS[0]);
+  const [subName, setSubName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  // Always shown: Food, Transport, Fuel for cash out (the first three for cash in), plus the picked one.
-  // Everything else is under "More".
-  const pinnedIds = type === 'out' ? PINNED_OUT : categories.slice(0, 3).map(c => c.id);
-  const main = categories.filter(c => pinnedIds.includes(c.id) || c.id === value);
-  const rest = categories.filter(c => !main.includes(c));
-  const chip = (c: (typeof categories)[number]) => (
-    <Chip key={c.id} label={c.name} icon={c.icon} color={c.color} selected={value === c.id} onPress={() => onChange(c.id)} />
-  );
+  const picked = value === PETTY_CATEGORY_ID ? null : all.find(c => c.id === value);
+  const pillLabel = value === PETTY_CATEGORY_ID ? 'Wallet' : picked ? picked.name : 'None';
+
+  const show = () => {
+    setDraft(value);
+    setDraftSub(undefined);
+    setTab('choose');
+    setQ('');
+    resetForm();
+    setOpen(true);
+  };
+  const resetForm = (prefill = '') => {
+    setName(prefill);
+    setIcon('tag');
+    setColor(CATEGORY_COLORS[Math.floor(Math.random() * CATEGORY_COLORS.length)]);
+    setSubName('');
+    setError(null);
+    setSaving(false);
+  };
+  const close = () => setOpen(false);
 
   const create = async () => {
-    if (!name.trim()) {
-      setError('Type a name');
-      return;
-    }
+    if (!name.trim()) return setError('Type a name');
+    setSaving(true);
     try {
       const cat = await addCategory({ name, icon, color, kind: type });
+      const sub = subName.trim() ? await addSubcategory(cat.id, subName) : null;
       await dataChanged();
-      onChange(cat.id);
-      setAdding(false);
-      setName('');
-      setIcon('tag');
-      setError(null);
+      setDraft(cat.id);
+      setDraftSub(sub ? sub.id : null);
+      setQ('');
+      resetForm();
+      setTab('choose');
     } catch (e: any) {
       setError(e?.message ?? 'Could not add category');
+      setSaving(false);
     }
   };
 
+  const ok = () => {
+    if (tab === 'add') return create();
+    // draftSub is set only when a sub-category was added together with the category.
+    if (draft !== value || draftSub !== undefined) onChange(draft, draftSub ?? null);
+    close();
+  };
+
+  const list = byRecency(
+    categories.filter(c => matches(c.name, q) || subs.some(x => x.categoryId === c.id && matches(x.name, q))),
+    recency,
+  );
+  const subCount = (id: string) => subs.filter(x => x.categoryId === id).length;
+
   return (
     <View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        <Chip label="None" icon="circle-help" selected={value === null} onPress={() => onChange(null)} color={colors.sub} />
-        {walletOption ? (
-          <Chip
-            label="Wallet"
-            icon="wallet"
-            color={colors.warn}
-            selected={value === PETTY_CATEGORY_ID}
-            onPress={() => onChange(PETTY_CATEGORY_ID)}
-          />
-        ) : null}
-        {main.map(chip)}
-        {rest.length ? (
-          <Chip
-            label={more ? 'Less' : `More (${rest.length})`}
-            icon={more ? 'chevron-up' : 'chevron-down'}
-            selected={false}
-            onPress={() => setMore(m => !m)}
-            color={colors.sub}
-          />
+      <Pill
+        label={pillLabel}
+        icon={value === PETTY_CATEGORY_ID ? 'wallet' : picked?.icon ?? 'circle-help'}
+        color={value === PETTY_CATEGORY_ID ? colors.warn : picked?.color ?? colors.sub}
+        empty={value === null}
+        onPress={show}
+      />
+      <Sheet
+        visible={open}
+        title={type === 'in' ? 'Cash in category' : 'Cash out category'}
+        tab={tab}
+        onTab={t => {
+          setTab(t);
+          setError(null);
+        }}
+        addLabel="Add new"
+        onCancel={close}
+        onOk={ok}
+        okLabel={tab === 'add' ? 'Save' : 'OK'}
+        saving={saving}>
+        {tab === 'choose' ? (
+          <>
+            <SearchBar value={q} onChange={setQ} placeholder="Search categories" style={{ marginBottom: 8 }} />
+            <ScrollView keyboardShouldPersistTaps="handled">
+              {!q ? (
+                <>
+                  <Row icon="circle-help" color={colors.sub} name="None" selected={draft === null} onPress={() => setDraft(null)} />
+                  {walletOption ? (
+                    <Row
+                      icon="wallet"
+                      color={colors.warn}
+                      name="Wallet"
+                      sub="Money into this book's wallet"
+                      selected={draft === PETTY_CATEGORY_ID}
+                      onPress={() => setDraft(PETTY_CATEGORY_ID)}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+              {list.map(c => {
+                const n = subCount(c.id);
+                return (
+                  <Row
+                    key={c.id}
+                    icon={c.icon}
+                    color={c.color}
+                    name={c.name}
+                    sub={n ? `${n} sub-categor${n === 1 ? 'y' : 'ies'}` : undefined}
+                    selected={draft === c.id}
+                    onPress={() => {
+                      setDraft(c.id);
+                      setDraftSub(undefined);
+                    }}
+                  />
+                );
+              })}
+              {q && list.length === 0 ? (
+                <NotFound
+                  query={q}
+                  what="category"
+                  onAdd={() => {
+                    resetForm(q.trim());
+                    setTab('add');
+                  }}
+                />
+              ) : null}
+            </ScrollView>
+          </>
         ) : (
-          <Chip label="New" icon="plus" dashed onPress={() => setAdding(a => !a)} />
-        )}
-      </View>
-      {more && rest.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', backgroundColor: colors.bg, borderRadius: 14, padding: 8, marginTop: 2 }}>
-          {rest.map(chip)}
-          <Chip label="New" icon="plus" dashed onPress={() => setAdding(a => !a)} />
-        </View>
-      ) : null}
-
-      {adding ? (
-        <View style={{ marginTop: 4 }}>
-          <IconPicker value={icon} onChange={setIcon} color={color} />
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <ScrollView keyboardShouldPersistTaps="handled">
+            <Text style={ui.label}>Name</Text>
             <TextInput
               value={name}
-              onChangeText={setName}
-              placeholder={type === 'in' ? 'New cash in category' : 'New cash out category'}
+              onChangeText={t => {
+                setName(t);
+                setError(null);
+              }}
+              placeholder={type === 'in' ? 'e.g. Commission' : 'e.g. Gym'}
               placeholderTextColor={colors.faint}
               autoFocus
-              returnKeyType="done"
-              onSubmitEditing={create}
-              style={[ui.input, { flex: 1, marginRight: 8 }]}
+              style={ui.input}
             />
-            <Text onPress={create} style={{ color: colors.primary, fontWeight: '700', fontSize: 16, padding: 8 }}>
-              Add
-            </Text>
-          </View>
-        </View>
-      ) : null}
-      {error ? <Text style={{ color: colors.danger, marginTop: 4 }}>{error}</Text> : null}
+            <Text style={[ui.label, { marginTop: 12 }]}>Icon</Text>
+            <IconPicker value={icon} onChange={setIcon} color={color} />
+            <Text style={ui.label}>Colour</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
+              {CATEGORY_COLORS.map(c => (
+                <Pressable
+                  key={c}
+                  onPress={() => setColor(c)}
+                  accessibilityLabel={`Colour ${c}`}
+                  style={[s.dot, { backgroundColor: c }, color === c && s.dotOn]}>
+                  {color === c ? <Icon name="check" size={16} color="#FFFFFF" /> : null}
+                </Pressable>
+              ))}
+            </View>
+            <Text style={ui.label}>Sub-category (optional)</Text>
+            <TextInput
+              value={subName}
+              onChangeText={setSubName}
+              placeholder="e.g. Monthly fee"
+              placeholderTextColor={colors.faint}
+              style={ui.input}
+            />
+            {error ? <Text style={s.error}>{error}</Text> : null}
+          </ScrollView>
+        )}
+      </Sheet>
     </View>
   );
 }
 
-/** Optional sub-category chips for the chosen category, with "New" to add one inline. */
+/**
+ * Sub-category of one category: a pill that opens a sheet. Choose tab: search, "None", sub-categories with the most
+ * recently added / used first. Add new tab: name; Save goes back to Choose with it picked. OK applies the pick.
+ */
 export function SubcategoryPicker({
   categoryId,
   value,
@@ -155,57 +396,172 @@ export function SubcategoryPicker({
   value: string | null;
   onChange: (id: string | null) => void;
 }) {
-  const all = useStore(s => s.subcategories);
-  const category = useStore(s => s.categories.find(c => c.id === categoryId));
+  const all = useStore(st => st.subcategories);
+  const category = useStore(st => st.categories.find(c => c.id === categoryId));
   const subs = all.filter(x => x.categoryId === categoryId);
-  const [adding, setAdding] = useState(false);
+  const color = category?.color ?? colors.primary;
+  const [open, setOpen] = useState(false);
+  const recency = useLiveQuery(() => (open ? categoryRecency() : Promise.resolve(undefined)), [open]);
+  const [tab, setTab] = useState<Tab>('choose');
+  const [draft, setDraft] = useState<string | null>(value);
+  const [q, setQ] = useState('');
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const color = category?.color ?? colors.primary;
+  const [saving, setSaving] = useState(false);
+
+  const picked = subs.find(x => x.id === value);
+  const show = () => {
+    setDraft(value);
+    setTab('choose');
+    setQ('');
+    setName('');
+    setError(null);
+    setSaving(false);
+    setOpen(true);
+  };
+  const close = () => setOpen(false);
 
   const create = async () => {
+    if (!name.trim()) return setError('Type a name');
+    setSaving(true);
     try {
       const sub = await addSubcategory(categoryId, name);
       await dataChanged();
-      onChange(sub.id);
-      setAdding(false);
+      setDraft(sub.id);
+      setQ('');
       setName('');
       setError(null);
+      setSaving(false);
+      setTab('choose');
     } catch (e: any) {
       setError(e?.message ?? 'Could not add');
+      setSaving(false);
     }
   };
 
+  const ok = () => {
+    if (tab === 'add') return create();
+    if (draft !== value) onChange(draft);
+    close();
+  };
+
+  const list = byRecency(
+    subs.filter(x => matches(x.name, q)),
+    recency,
+  );
+
   return (
     <View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        {subs.length ? <Chip label="None" selected={value === null} onPress={() => onChange(null)} color={colors.sub} /> : null}
-        {subs.map(x => (
-          <Chip key={x.id} label={x.name} color={color} selected={value === x.id} onPress={() => onChange(x.id)} />
-        ))}
-        <Chip label={subs.length ? 'New' : `Add a ${category?.name ?? ''} sub-category`} icon="plus" dashed onPress={() => setAdding(a => !a)} />
-      </View>
-      {adding ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
-          <TextInput
-            value={name}
-            onChangeText={t => {
-              setName(t);
-              setError(null);
-            }}
-            placeholder="e.g. Restaurant"
-            placeholderTextColor={colors.faint}
-            autoFocus
-            returnKeyType="done"
-            onSubmitEditing={create}
-            style={[ui.input, { flex: 1, marginRight: 8 }]}
-          />
-          <Text onPress={create} style={{ color: colors.primary, fontWeight: '700', fontSize: 16, padding: 8 }}>
-            Add
-          </Text>
-        </View>
-      ) : null}
-      {error ? <Text style={{ color: colors.danger, marginTop: 4 }}>{error}</Text> : null}
+      <Pill label={picked ? picked.name : 'None'} color={color} empty={!picked} onPress={show} />
+      <Sheet
+        visible={open}
+        title={`${category?.name ?? ''} sub-category`}
+        tab={tab}
+        onTab={t => {
+          setTab(t);
+          setError(null);
+        }}
+        addLabel="Add new"
+        onCancel={close}
+        onOk={ok}
+        okLabel={tab === 'add' ? 'Save' : 'OK'}
+        saving={saving}>
+        {tab === 'choose' ? (
+          <>
+            <SearchBar value={q} onChange={setQ} placeholder="Search sub-categories" style={{ marginBottom: 8 }} />
+            <ScrollView keyboardShouldPersistTaps="handled">
+              {!q ? <Row icon="circle-help" color={colors.sub} name="None" selected={draft === null} onPress={() => setDraft(null)} /> : null}
+              {list.map(x => (
+                <Row key={x.id} icon={category?.icon} color={color} name={x.name} selected={draft === x.id} onPress={() => setDraft(x.id)} />
+              ))}
+              {!q && subs.length === 0 ? (
+                <Text style={[s.rowSub, { textAlign: 'center', paddingVertical: 16 }]}>
+                  No sub-categories yet. Use "Add new" to make one.
+                </Text>
+              ) : null}
+              {q && list.length === 0 ? (
+                <NotFound
+                  query={q}
+                  what="sub-category"
+                  onAdd={() => {
+                    setName(q.trim());
+                    setError(null);
+                    setTab('add');
+                  }}
+                />
+              ) : null}
+            </ScrollView>
+          </>
+        ) : (
+          <View>
+            <Text style={ui.label}>Name</Text>
+            <TextInput
+              value={name}
+              onChangeText={t => {
+                setName(t);
+                setError(null);
+              }}
+              placeholder="e.g. Restaurant"
+              placeholderTextColor={colors.faint}
+              autoFocus
+              returnKeyType="done"
+              onSubmitEditing={create}
+              style={ui.input}
+            />
+            <Text style={[s.rowSub, { marginTop: 8 }]}>Added under {category?.name ?? 'this category'}.</Text>
+            {error ? <Text style={s.error}>{error}</Text> : null}
+          </View>
+        )}
+      </Sheet>
     </View>
   );
 }
+
+const s = StyleSheet.create({
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    borderWidth: 1.5,
+    borderRadius: radius.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    backgroundColor: colors.card,
+  },
+  pillText: { fontSize: 15, fontWeight: '700', marginHorizontal: 8, flexShrink: 1 },
+  overlay: { flex: 1, backgroundColor: colors.overlay },
+  sheet: {
+    height: '82%',
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 16,
+  },
+  head: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  title: { flex: 1, fontSize: 19, fontWeight: '900', color: colors.text },
+  tabs: { flexDirection: 'row', backgroundColor: '#F4ECE4', borderRadius: radius.pill, padding: 4, marginBottom: 12 },
+  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 9, borderRadius: radius.pill },
+  tabOn: { backgroundColor: colors.card },
+  tabText: { fontSize: 14, fontWeight: '700', color: colors.sub, marginLeft: 6 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    marginBottom: 2,
+  },
+  rowIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  rowName: { fontSize: 16, fontWeight: '600', color: colors.text },
+  rowSub: { fontSize: 12, color: colors.sub, marginTop: 1 },
+  addLink: { flexDirection: 'row', alignItems: 'center', marginTop: 10, padding: 8 },
+  addLinkText: { color: colors.primary, fontWeight: '700', fontSize: 15, marginLeft: 6 },
+  dot: { width: 34, height: 34, borderRadius: 17, marginRight: 10, marginBottom: 8, alignItems: 'center', justifyContent: 'center' },
+  dotOn: { borderWidth: 3, borderColor: '#FFFFFF', elevation: 3 },
+  footer: { flexDirection: 'row', paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  error: { color: colors.danger, marginTop: 8, fontWeight: '600' },
+});

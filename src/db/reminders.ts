@@ -1,5 +1,5 @@
 import { query, run } from './database';
-import { addBankTxn, addEntry, deleteBankTxn, deleteEntry } from './repo';
+import { addEntry, deleteEntry } from './repo';
 import { addKankTxn, deleteKankTxn } from './kanks';
 import { uuid } from '../utils/id';
 import { nowISO, pad2 } from '../utils/date';
@@ -49,8 +49,11 @@ export interface Reminder {
   payCategory: string | null;
 }
 
-/** Where "Paid" records the money: a book cash out, a wallet spend, a bank withdrawal, a Kanks payment, or nowhere. */
-export type PayKind = 'book' | 'petty' | 'bank' | 'kank' | 'none';
+/**
+ * Where "Paid" records the money: a book cash out, a wallet spend, a Kanks payment, or nowhere.
+ * ('bank' was dropped when the bank became the total of the books: a saved 'bank' choice reads as none picked.)
+ */
+export type PayKind = 'book' | 'petty' | 'kank' | 'none';
 
 export interface ReminderInput {
   title: string;
@@ -258,7 +261,7 @@ const toReminder = (r: any): Reminder => ({
   lastPaidAt: r.last_paid_at ?? null,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
-  payKind: (['book', 'petty', 'bank', 'kank', 'none'].includes(r.pay_kind) ? r.pay_kind : null) as PayKind | null,
+  payKind: (['book', 'petty', 'kank', 'none'].includes(r.pay_kind) ? r.pay_kind : null) as PayKind | null,
   payTarget: r.pay_target ?? null,
   payCategory: r.pay_category ?? null,
 });
@@ -423,7 +426,7 @@ export interface PayInput {
 }
 
 /** What "Paid" wrote, so Undo can remove it. */
-export type PaidRecord = { kind: 'entry' | 'bank' | 'kank'; id: string } | null;
+export type PaidRecord = { kind: 'entry' | 'kank'; id: string } | null;
 
 /**
  * Records the payment (if asked), then marks the reminder paid and remembers where it was recorded.
@@ -446,8 +449,6 @@ export async function payReminder(
     if (!target) throw new Error(p.kind === 'book' ? 'Pick a book' : 'Pick a wallet');
     const entryId = await addEntry({ kind: p.kind, id: target, type: 'out', amount: p.amount, categoryId: p.categoryId ?? null, note, at: p.at });
     record = { kind: 'entry', id: entryId };
-  } else if (p.kind === 'bank') {
-    record = { kind: 'bank', id: await addBankTxn({ type: 'out', amount: p.amount, note, at: p.at }) };
   } else if (p.kind === 'kank') {
     if (!target && !p.personName?.trim()) throw new Error('Pick who you paid');
     // Paying back money I borrowed.
@@ -467,7 +468,7 @@ export async function payReminder(
   const next = await markReminderPaid(id);
   await run('UPDATE reminders SET pay_kind = ?, pay_target = ?, pay_category = ? WHERE id = ?', [
     p.kind,
-    p.kind === 'bank' || p.kind === 'none' ? null : target,
+    p.kind === 'none' ? null : target,
     p.kind === 'book' || p.kind === 'petty' ? p.categoryId ?? null : null,
     id,
   ]);
@@ -477,7 +478,6 @@ export async function payReminder(
 /** Undo a "Paid": removes what it recorded and puts the reminder back. */
 export async function undoPayReminder(id: string, state: PaidState, record: PaidRecord): Promise<void> {
   if (record?.kind === 'entry') await deleteEntry(record.id);
-  else if (record?.kind === 'bank') await deleteBankTxn(record.id);
   else if (record?.kind === 'kank') await deleteKankTxn(record.id);
   await restorePaidState(id, state);
 }

@@ -45,7 +45,6 @@ let john = '';
 
 beforeAll(async () => {
   await initDb();
-  await repo.setupBank({ name: 'Main', amount: AED(10000) });
   shop = await repo.createBook('Shop');
   shopPerse = (await repo.getBook(shop))!.pettyId;
   restaurant = (await repo.addSubcategory('cat_food', 'Restaurant')).id;

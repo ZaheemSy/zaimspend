@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookHero, WALLET_ART } from '../components/BookHero';
@@ -8,7 +8,6 @@ import {
   addEntry,
   categoryBreakdown,
   Entry,
-  getBank,
   getLedgerInfo,
   getLedgerSummary,
   listEntries,
@@ -113,7 +112,11 @@ export function PurseView({ pettyId }: { pettyId: string }) {
             <Empty
               icon="banknote"
               title="No money added yet"
-              text="Use Add cash below. You choose where the money came from. Remove cash takes money back out."
+              text={
+                info.bookId
+                  ? `Use Add cash below. It comes from ${info.bookName} and shows in its cash out. Remove cash takes money back out.`
+                  : 'Use Add cash below. Remove cash takes money back out.'
+              }
             />
           ) : (
             <View style={s.list}>
@@ -302,15 +305,15 @@ export function AddCashModal({ pettyId, onClose }: { pettyId: string | null; onC
 }
 
 /**
- * Pop-up to add cash to a Perse, or remove cash from it (not a spend: money taken back out, to the main account
- * or somewhere else). Amount, where from / to, date, note.
+ * Pop-up to add cash to a Perse, or remove cash from it (not a spend: money taken back out).
+ * A book's wallet: the cash always comes from / goes back to its book ("Wallet" line in the book).
+ * An independent wallet is not tied to the bank or a book: only the wallet changes. Amount, date, note.
  */
 export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; mode: CashMode; onClose: () => void }) {
   const isAdd = mode === 'add';
   const accent = isAdd ? colors.cashIn : colors.bank;
   const currency = useStore(s => s.currency);
   const [amount, setAmount] = useState('');
-  const [fromMain, setFromMain] = useState<boolean | null>(null);
   const [day, setDay] = useState<Date | null>(startOfDay());
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -320,7 +323,6 @@ export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; 
     setOpenFor(pettyId);
     if (pettyId) {
       setAmount('');
-      setFromMain(null);
       setDay(startOfDay());
       setNote('');
       setError(null);
@@ -335,18 +337,16 @@ export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; 
     () => (pettyId ? getLedgerSummary({ kind: 'petty', id: pettyId }) : Promise.resolve(null)),
     [pettyId],
   );
-  const bank = useLiveQuery(() => getBank());
-  const bankName = bank?.name ?? 'main account';
   const left = summary?.balance ?? 0;
+  const bookName = info?.bookId ? info.bookName : null;
 
   const save = async () => {
     const parsed = parseAmount(amount);
-    if (!pettyId) return;
+    if (!pettyId || !info) return;
     if (!parsed) return setError('Enter an amount');
     if (!isAdd && parsed > left) {
       return setError(left > 0 ? `Only ${formatMoney(left, currency)} left in this wallet` : 'Nothing left in this wallet');
     }
-    if (fromMain === null) return setError(isAdd ? 'Choose where the money came from' : 'Choose where the money goes');
     setSaving(true);
     try {
       await addEntry({
@@ -356,7 +356,7 @@ export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; 
         amount: parsed,
         categoryId: null,
         note,
-        fromMain,
+        fromMain: !!info.bookId,
         at: day ? dayToISO(day) : undefined,
       });
       await dataChanged();
@@ -399,48 +399,13 @@ export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; 
                 />
               </View>
               {!isAdd && summary ? <Text style={s.leftHint}>Left in this wallet: {formatMoney(left, currency)}</Text> : null}
+              {bookName ? (
+                <Text style={s.leftHint}>
+                  {isAdd ? `From ${bookName}: shows as "Wallet" in its cash out` : `Back to ${bookName}: shows as "Wallet" in its cash in`}
+                </Text>
+              ) : null}
 
-              <Text style={s.label}>{isAdd ? 'Where is it from?' : 'Where does it go?'}</Text>
-              <Pressable
-                onPress={() => {
-                  Keyboard.dismiss();
-                  setFromMain(true);
-                  setError(null);
-                }}
-                style={[s.option, fromMain === true && s.optionOn]}>
-                <Icon name="landmark" size={18} color={fromMain === true ? '#FFFFFF' : colors.bank} />
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={[s.optTitle, fromMain === true && { color: '#FFFFFF' }]}>
-                    {isAdd ? 'From' : 'Back to'} {bankName}
-                  </Text>
-                  <Text style={[s.optSub, fromMain === true && { color: '#D6E0EC' }]}>
-                    {info?.bookId
-                      ? `${isAdd ? 'Reduces' : 'Adds to'} ${bankName}; shows as "Wallet" in ${info.bookName}'s cash ${isAdd ? 'out' : 'in'}`
-                      : `${isAdd ? 'Reduces' : 'Adds to'} ${bankName}`}
-                  </Text>
-                </View>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  Keyboard.dismiss();
-                  setFromMain(false);
-                  setError(null);
-                }}
-                style={[s.option, fromMain === false && s.optionOn]}>
-                <Icon name="banknote" size={18} color={fromMain === false ? '#FFFFFF' : colors.bank} />
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={[s.optTitle, fromMain === false && { color: '#FFFFFF' }]}>
-                    {isAdd ? 'From somewhere else' : 'Somewhere else'}
-                  </Text>
-                  <Text style={[s.optSub, fromMain === false && { color: '#D6E0EC' }]}>
-                    Only this wallet goes {isAdd ? 'up' : 'down'}
-                  </Text>
-                </View>
-              </Pressable>
-
-              <View style={{ marginTop: 12 }}>
-                <DateField label="Date" value={day} onChange={setDay} accent={accent} />
-              </View>
+              <DateField label="Date" value={day} onChange={setDay} accent={accent} />
               <TextInput
                 value={note}
                 onChangeText={setNote}
@@ -498,21 +463,7 @@ const s = StyleSheet.create({
   amountRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 2, borderBottomColor: colors.cashIn, marginBottom: 14 },
   currency: { fontSize: 20, fontWeight: '700', color: colors.sub, marginRight: 10 },
   amount: { flex: 1, fontSize: 34, fontWeight: '800', color: colors.cashIn, paddingVertical: 4 },
-  label: { fontSize: 13, color: colors.sub, marginBottom: 6, fontWeight: '600' },
   leftHint: { fontSize: 13, color: colors.sub, marginTop: -8, marginBottom: 12 },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: radius.sm,
-    padding: 12,
-    marginBottom: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  optionOn: { backgroundColor: colors.bank, borderColor: colors.bank },
-  optTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
-  optSub: { fontSize: 12, color: colors.sub, marginTop: 2 },
   note: {
     borderWidth: 1,
     borderColor: colors.border,

@@ -47,5 +47,4 @@ test('v1 data moves into private petty cash', async () => {
   expect(cats.some(c => c.id === 'cat_petty' && c.isSystem)).toBe(true);
   const tables = (await query("SELECT name FROM sqlite_master WHERE type = 'table'")).map((r: any) => r.name);
   expect(tables).not.toContain('expenses');
-  expect((await repo.getBank()).isSetup).toBe(false);
 });

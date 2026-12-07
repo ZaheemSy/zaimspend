@@ -4,7 +4,6 @@ import {
   addEntry,
   Entry,
   EntryType,
-  getBank,
   getEntry,
   getLedgerInfo,
   getLedgerSummary,
@@ -57,7 +56,6 @@ export function EntryForm({
   const [subcategoryId, setSubcategoryId] = useState<string | null>(null);
   const [personId, setPersonId] = useState<string | null>(null);
   const [firmId, setFirmId] = useState<string | null>(null);
-  const [fromMain, setFromMain] = useState<boolean | null>(null);
   const [existing, setExisting] = useState<Entry | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +83,6 @@ export function EntryForm({
     () => (ledger ? getLedgerSummary(ledger) : Promise.resolve(null)),
     [ledger?.kind, ledger?.id],
   );
-  const bank = useLiveQuery(() => getBank());
   const isPetty = ledger?.kind === 'petty';
   const isSpend = isPetty && type === 'out';
   const isRemoval = isPetty && type === 'out' && !!existing?.source; // "Remove cash" (edited here, added in the pop-up)
@@ -100,6 +97,7 @@ export function EntryForm({
 
   const parsed = parseAmount(amount);
   const isEdit = !!editId;
+  // New cash into a wallet: a book's wallet always takes it from its book; an independent wallet from somewhere else.
   const asksSource = !isEdit && ledger?.kind === 'petty' && type === 'in';
   const isBookPettyLine = existing?.ledgerKind === 'book' && !!existing.linkId;
   // New book cash out with category "Wallet": the money goes into this book's wallet (no sub-category / person / firm).
@@ -127,10 +125,6 @@ export function EntryForm({
       setError(perseLeft > 0 ? `Only ${formatMoney(perseLeft, currency)} left in this wallet` : 'Nothing left in this wallet');
       return;
     }
-    if (asksSource && fromMain === null) {
-      setError('Answer: is this taken from the main account?');
-      return;
-    }
     setSaving(true);
     setError(null);
     try {
@@ -153,7 +147,7 @@ export function EntryForm({
           personId,
           firmId,
           note,
-          fromMain: asksSource ? !!fromMain : undefined,
+          fromMain: asksSource ? !!info?.bookId : undefined,
         });
         if (allowLedgerPick) await setQuickLedger(ledger);
       }
@@ -166,7 +160,6 @@ export function EntryForm({
   };
 
   const accent = type === 'in' ? colors.cashIn : colors.cashOut;
-  const bankName = bank?.name ?? 'main account';
 
   return (
     <View>
@@ -193,10 +186,7 @@ export function EntryForm({
                 label={l.name}
                 icon={l.kind === 'book' ? 'book-open' : 'wallet'}
                 selected={ledger?.kind === l.kind && ledger.id === l.id}
-                onPress={() => {
-                  setLedger({ kind: l.kind, id: l.id });
-                  setFromMain(null);
-                }}
+                onPress={() => setLedger({ kind: l.kind, id: l.id })}
               />
             ))}
           </ScrollView>
@@ -255,30 +245,10 @@ export function EntryForm({
         </Text>
       ) : null}
 
-      {asksSource ? (
-        <View style={s.question}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
-            <Icon name="link" size={16} color={colors.bank} />
-            <Text style={s.qTitle}>Is this taken from the main account?</Text>
-          </View>
-          <Pressable onPress={() => setFromMain(true)} style={[s.option, fromMain === true && s.optionOn]}>
-            <Icon name="landmark" size={18} color={fromMain === true ? '#FFFFFF' : colors.bank} />
-            <View style={{ flex: 1, marginLeft: 10 }}>
-              <Text style={[s.optTitle, fromMain === true && { color: '#FFFFFF' }]}>Yes, from {bankName}</Text>
-              <Text style={[s.optSub, fromMain === true && { color: '#D6E0EC' }]}>
-                {info?.bookId
-                  ? `Reduces ${bankName} and shows as "Wallet" in ${info.bookName}'s cash out`
-                  : `Reduces ${bankName} directly`}
-              </Text>
-            </View>
-          </Pressable>
-          <Pressable onPress={() => setFromMain(false)} style={[s.option, fromMain === false && s.optionOn]}>
-            <Icon name="banknote" size={18} color={fromMain === false ? '#FFFFFF' : colors.bank} />
-            <View style={{ flex: 1, marginLeft: 10 }}>
-              <Text style={[s.optTitle, fromMain === false && { color: '#FFFFFF' }]}>No, from somewhere else</Text>
-              <Text style={[s.optSub, fromMain === false && { color: '#D6E0EC' }]}>Only this wallet goes up</Text>
-            </View>
-          </Pressable>
+      {asksSource && info?.bookId ? (
+        <View style={s.info}>
+          <Icon name="info" size={16} color={colors.warn} />
+          <Text style={s.infoText}>From {info.bookName}: shows as "Wallet" in its cash out.</Text>
         </View>
       ) : null}
 
@@ -288,7 +258,7 @@ export function EntryForm({
           <Text style={s.infoText}>
             {isBookPettyLine
               ? 'This is money given to the wallet from this book. Changing the amount updates the wallet too; deleting removes both.'
-              : `${isRemoval ? 'Sent back to' : 'Taken from'} ${bankName}. Changing the amount updates the other side too; deleting removes both.`}
+              : `${isRemoval ? 'Sent back to' : 'Taken from'} ${info?.bookName ?? 'the book'} ("Wallet" line there). Changing the amount updates the other side too; deleting removes both.`}
           </Text>
         </View>
       ) : null}
@@ -300,9 +270,9 @@ export function EntryForm({
             type={type}
             walletOption={walletOption}
             value={categoryId}
-            onChange={id => {
+            onChange={(id, subId) => {
               setCategoryId(id);
-              setSubcategoryId(null);
+              setSubcategoryId(subId ?? null);
             }}
           />
           {toWallet ? (
@@ -380,21 +350,6 @@ const s = StyleSheet.create({
   currency: { fontSize: 22, fontWeight: '700', color: colors.sub, marginRight: 10 },
   amount: { flex: 1, fontSize: 38, fontWeight: '800', paddingVertical: 4 },
   hint: { fontSize: 13, color: colors.sub, marginTop: 6 },
-  question: { marginTop: 16, backgroundColor: colors.bankSoft, borderRadius: radius.md, padding: 12 },
-  qTitle: { fontSize: 15, fontWeight: '800', color: colors.bank, marginLeft: 6 },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: radius.sm,
-    padding: 12,
-    marginTop: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  optionOn: { backgroundColor: colors.bank, borderColor: colors.bank },
-  optTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
-  optSub: { fontSize: 12, color: colors.sub, marginTop: 2 },
   info: {
     flexDirection: 'row',
     backgroundColor: colors.warnSoft,

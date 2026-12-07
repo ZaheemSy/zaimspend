@@ -80,7 +80,7 @@ export function BankCard({
           <Icon name={v.always ? 'lock-open' : 'lock'} size={18} color="#FFFFFF" />
         </Pressable>
       </View>
-      <Text style={s.label}>Available balance</Text>
+      <Text style={s.label}>Total of all books</Text>
       <Text style={[s.amount, v.visible && bank.balance < 0 && { color: '#FFD6D1' }]}>
         {v.visible ? formatMoney(bank.balance, currency) : maskedMoney(currency)}
       </Text>

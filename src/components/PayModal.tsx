@@ -16,7 +16,6 @@ import { startOfDay } from '../utils/date';
 const OPTIONS: { key: PayKind; label: string; icon: string; sub: string }[] = [
   { key: 'book', label: 'Book', icon: 'book-open', sub: 'Cash out in a book' },
   { key: 'petty', label: 'Wallet', icon: 'wallet', sub: 'Spend from a wallet' },
-  { key: 'bank', label: 'Bank', icon: 'landmark', sub: 'Bank withdrawal' },
   { key: 'kank', label: 'Kanks', icon: 'hand-coins', sub: 'Paying back a person' },
   { key: 'none', label: "Don't record", icon: 'circle-check', sub: 'Only mark it paid' },
 ];
@@ -25,12 +24,12 @@ export interface PayResult {
   next: string | null;
   state: PaidState;
   record: PaidRecord;
-  /** "from Shop book", "from the bank"… for the Undo bar. */
+  /** "from Shop book", "to Ali"… for the Undo bar. */
   where: string;
 }
 
 /**
- * "Paid" on a reminder: amount, date and where to record the money (book / wallet / bank / Kanks / nowhere).
+ * "Paid" on a reminder: amount, date and where to record the money (book / wallet / Kanks / nowhere).
  * Opens with what was picked last time for this reminder.
  */
 export function PayModal({
@@ -78,10 +77,10 @@ export function PayModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openedFor]);
 
-  // No books yet: "Book" can't be used, so start on the bank.
+  // No books yet: "Book" can't be used, so start on "Don't record".
   const noBooks = !!books && books.length === 0;
   useEffect(() => {
-    if (noBooks && kind === 'book') setKind('bank');
+    if (noBooks && kind === 'book') setKind('none');
   }, [noBooks, kind]);
 
   if (!r) return null;
@@ -119,8 +118,6 @@ export function PayModal({
           ? ` · ${book?.name ?? 'book'}`
           : kind === 'petty'
           ? ` · ${wallet?.name ?? 'wallet'}`
-          : kind === 'bank'
-          ? ' · from the bank'
           : kind === 'kank'
           ? ` · to ${person?.name ?? newPerson.trim()}`
           : '';
@@ -215,8 +212,6 @@ export function PayModal({
                 <CategoryPicker type="out" value={category} onChange={setCategory} />
               </>
             ) : null}
-
-            {kind === 'bank' ? <Text style={s.info}>The bank balance goes down by this amount.</Text> : null}
 
             {kind === 'kank' ? (
               <>

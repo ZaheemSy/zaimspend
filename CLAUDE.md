@@ -9,15 +9,19 @@ Amounts are stored as **integers in minor units** (fils: 1 AED = 100). Use `pars
 from `src/utils/money.ts`; never use floats for money.
 
 Main ideas:
-- **Bank account**: one main account (`bank_main`). Set up on first launch (`BankSetupScreen`).
+- **Bank account**: one main account (`bank_main`). It has **no money of its own**: its balance = all books' cash in − cash out
+  (`getBank`). No opening balance, no Deposit / Withdraw, no setup screen (old `bank_txns` rows are kept but not counted).
+  Bank tab (`BankScreen`): tabs **Books** (total, effect of each book, activity = book entries) · **Wallets** (independent
+  wallets: total added / spent / left, each wallet). Name can be changed in Settings.
 - **Books**: separate groups of cash in / cash out (shop, household…). Every book entry posts to the bank balance.
 - **Wallet**: cash wallets. Was "Petty cash", then "Perse"; **all UI text now says Wallet** (Home tile, screens, reports, widget,
   logs, errors). Code, file names, table names and stored keys still say `petty` / `perse` (e.g. `guardPerse`, `PurseScreen`,
   log `what: 'perse'`): never rename those. v11 `renamePerseToWallet` renames saved names (system category `cat_petty`,
   default wallet, "<book> Perse" wallets, log copies) and also runs after every restore. Below, "Perse" = Wallet.
   - Independent Perse wallets (not tied to a book), plus each book has its own Perse.
-  - Cash in to a Perse can be "taken from the main account": that writes a linked row on the other side (`link_id`):
-    a book's Perse → a "Perse" cash-out line in the book (system category `cat_petty`); independent Perse → a bank withdrawal.
+  - A **book's** wallet always gets its cash from its book (`addEntry` with `fromMain: true`, `source` 'bank'): that writes a
+    linked "Wallet" cash-out line in the book (`link_id`, system category `cat_petty`); Remove cash writes a "Wallet" cash in there.
+    An **independent** wallet is not tied to the bank: no "from where" choice, `fromMain` is ignored, `source` 'other'.
     Edits to the amount and deletes are mirrored to the linked row.
     The same move can start from the book: a new book **Cash out** with category **Wallet** (chip after None; no
     sub-category / person / firm) is turned by `addEntry` into that book's wallet cash-in taken from the main account.
@@ -25,9 +29,8 @@ Main ideas:
     (edit / delete, also through a book's "Perse" line) is refused if it would take the Perse below 0.
     UI: Perse list (`PettyListScreen`: each card has **Add cash**, top button **New Perse**); Perse page = `PurseView`
     (`PurseScreen.tsx`): Left / Added / Spent (/ Removed), tabs **Spend** (button Spend) · **Money added** (buttons Add cash +
-    Remove cash) · Categories. **Add cash / Remove cash** is a pop-up (`CashModal`: amount, from / back to the main account or
-    somewhere else, date, note). **Remove cash** = a Perse cash-out with `source` set ('bank' writes a bank deposit / a book
-    cash-in "Perse" line); a **spend** is a Perse cash-out with `source` NULL. Spent totals and categories count spends only.
+    Remove cash) · Categories. **Add cash / Remove cash** is a pop-up (`CashModal`: amount, date, note; no choice). **Remove cash** = a Perse cash-out with `source` set ('bank' = back to
+    its book, a book cash-in "Wallet" line); a **spend** is a Perse cash-out with `source` NULL. Spent totals and categories count spends only.
   - **Returned** (v8, `entries.return_of`): money back for a returned Perse spend = a Perse cash-in with `source` 'return',
     `return_of` = the spend, same category. The spend stays; Perse "Spent" and category totals are spends minus returns,
     "Added" leaves returns out. Total returned ≤ the spend; deleting a spend deletes its returns; a spend's category change
@@ -49,7 +52,7 @@ Main ideas:
   UI: Home header pill **Reminders** (red badge = late / due today) next to **Kanks** → `RemindersScreen` (hero image
   `assets/reminder-hero.png`, 7-day strip, chips All · Late · This week · Later · Paid, cards with countdown badge) and
   `ReminderFormScreen` (`TimeField`, preview of next alarms). **Paid** opens `PayModal`: amount, date, record in Book (cash out)
-  / Wallet (spend) / Bank (withdrawal) / Kanks (payment back, `dir` borrowed) / Don't record; `payReminder` records then marks
+  / Wallet (spend) / Kanks (payment back, `dir` borrowed) / Don't record; `payReminder` records then marks
   paid (repeating → next due day) and remembers the choice (v12 `pay_kind`, `pay_target`, `pay_category`). Undo bar (5 s)
   calls `undoPayReminder` (deletes the record too). Reminders are in the backup, not in Logs, and change no balance themselves.
 - **Categories** (cash in / cash out, default + custom, can be hidden) with optional **sub-categories**.
@@ -101,7 +104,9 @@ Main ideas:
   settled, history, Share reminder), `KankTxnScreen` (loan or payment form; "Oldest first" or "Choose loans"),
   `KankPersonFormScreen`.
 - Shared UI: `components/ui.tsx` (Screen, Card, Button, Chip, Field, Empty…), `DateField.tsx` (calendar pop-up + Today/Yesterday;
-  `dayToISO`), `PartyPicker.tsx` (searchable person/firm sheet), `CategoryPicker.tsx` (+ `SubcategoryPicker`, `IconPicker`),
+  `dayToISO`), `PartyPicker.tsx` (searchable person/firm sheet), `CategoryPicker.tsx` (`CategoryPicker` / `SubcategoryPicker` = a pill that opens a sheet: tabs **Choose** (search, None, most recently
+  added / used first via `categoryRecency()`) · **Add new** (category: name, icon, colour, optional first sub-category); Save goes back to
+  Choose with it picked, Cancel / OK at the bottom; + `IconPicker`),
   `EntryRow.tsx`, `Icon.tsx` (lucide icons by string key: add new keys to the map, never rename existing ones because keys are stored in the DB).
 - **Reports** (PDF / Excel, plan in `EXPORT_PLAN.md`): `src/reports/` (`books.ts`, `kanks.ts` build the content; `pdf.ts` draws it with
   pdf-lib; `xlsx.ts` writes .xlsx with fflate; `exporter.ts` writes / opens / shares / saves through the native module).
@@ -117,8 +122,8 @@ Main ideas:
 
 ## Data layer (`src/db`)
 
-- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 12`**.
-  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`, v9 `logs` (+ `backfillLogs` for older data / backups without logs), v10 `reminders`, v11 Perse → Wallet names, v12 reminder pay columns.
+- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 13`**.
+  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`, v9 `logs` (+ `backfillLogs` for older data / backups without logs), v10 `reminders`, v11 Perse → Wallet names, v12 reminder pay columns, v13 `unlinkWalletsFromBank` (independent wallets' bank links undone; also runs after a restore).
   To change the schema: bump the version and add an `if (current < N)` step (use `CREATE … IF NOT EXISTS` / `addColumnIfMissing`).
 - `repo.ts`: books, Perse, bank, categories, sub-categories, entries (`ENTRY_SELECT` joins category/sub/person/firm names),
   dashboard queries, backup export/replace. `listEntriesFor('firm_id' | 'person_id', id)`.

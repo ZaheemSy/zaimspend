@@ -9,7 +9,7 @@ export interface Executor {
 
 type Db = ReturnType<typeof open>;
 
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 export const DB_NAME = 'zaimspend.sqlite';
 
 /** The single bank account (for now). Books post their cash in / cash out to it. */
@@ -245,6 +245,18 @@ export async function renamePerseToWallet(tx: Executor) {
   );
   await tx.execute("UPDATE logs SET category = 'Wallet' WHERE category = 'Perse'");
   await tx.execute("UPDATE logs SET category = 'Wallet' || substr(category, 6) WHERE category LIKE 'Perse ›%'");
+}
+
+/**
+ * v13: the bank is only the total of the books, independent wallets are no longer tied to it.
+ * Cash an independent wallet took from / gave back to the bank stays in the wallet as "somewhere else"
+ * (source 'other'); the matching bank rows are deleted. Also run after a restore.
+ */
+export async function unlinkWalletsFromBank(tx: Executor) {
+  const own = `SELECT e.id FROM entries e JOIN petty_wallets p ON p.id = e.ledger_id
+               WHERE e.ledger_kind = 'petty' AND p.book_id IS NULL AND e.link_id IS NOT NULL`;
+  await tx.execute(`DELETE FROM bank_txns WHERE link_id IN (${own})`);
+  await tx.execute(`UPDATE entries SET link_id = NULL, source = CASE WHEN source = 'bank' THEN 'other' ELSE source END WHERE id IN (${own})`);
 }
 
 /**
@@ -488,6 +500,9 @@ async function migrate() {
       await addColumnIfMissing(tx, 'reminders', 'pay_target', 'TEXT');
       await addColumnIfMissing(tx, 'reminders', 'pay_category', 'TEXT');
     });
+  }
+  if (current < 13) {
+    await transaction(unlinkWalletsFromBank);
   }
   if (current < SCHEMA_VERSION) {
     await d.execute(`PRAGMA user_version = ${SCHEMA_VERSION}`);

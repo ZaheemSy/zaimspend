@@ -1,74 +1,51 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { addBankTxn, BankActivity, deleteBankTxn, EntryType, getBank, listBankActivity, listBooks } from '../db/repo';
-import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { BankActivity, getBank, listBankActivity, listBooks, listPrivatePetties } from '../db/repo';
+import { useLiveQuery, useStore } from '../store/useStore';
 import { BankCard } from '../components/BankCard';
-import { BankSetupView } from './BankSetupScreen';
-import { Button, Card, Empty, Field, Screen, SectionTitle } from '../components/ui';
+import { Empty, Screen, SectionTitle } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { colors, radius, shadow } from '../theme';
-import { formatMoney, parseAmount } from '../utils/money';
+import { formatMoney } from '../utils/money';
 import { dayKey, formatDayHeader, formatTime } from '../utils/date';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
 
-const BANK_KIND: Record<string, { title: string; icon: string }> = {
-  opening: { title: 'Opening balance', icon: 'banknote' },
-  deposit: { title: 'Deposit', icon: 'arrow-down-left' },
-  withdraw: { title: 'Withdrawal', icon: 'arrow-up-right' },
-  petty: { title: 'To wallet', icon: 'wallet' },
-};
+type Tab = 'books' | 'wallets';
 
+/**
+ * Bank tab. Books: the bank is the total of all books (cash in minus cash out), with each book's part and
+ * every book entry. Wallets: the independent wallets (not part of the bank): added, spent and left.
+ */
 export function BankScreen() {
+  const [tab, setTab] = useState<Tab>('books');
+  return (
+    <Screen>
+      <View style={s.tabs}>
+        {(
+          [
+            { k: 'books', label: 'Books', icon: 'book-open' },
+            { k: 'wallets', label: 'Wallets', icon: 'wallet' },
+          ] as const
+        ).map(t => (
+          <Pressable key={t.k} onPress={() => setTab(t.k)} style={[s.tab, tab === t.k && s.tabOn]}>
+            <Icon name={t.icon} size={15} color={tab === t.k ? colors.bank : colors.sub} />
+            <Text style={[s.tabText, tab === t.k && { color: colors.text }]}>{t.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {tab === 'books' ? <BooksPart /> : <WalletsPart />}
+    </Screen>
+  );
+}
+
+function BooksPart() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const currency = useStore(s => s.currency);
   const bank = useLiveQuery(() => getBank());
   const books = useLiveQuery(() => listBooks());
   const activity = useLiveQuery(() => listBankActivity());
-  const [mode, setMode] = useState<EntryType | null>(null);
-  const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  const save = async () => {
-    const parsed = parseAmount(amount);
-    if (!parsed || !mode) {
-      setError('Enter an amount');
-      return;
-    }
-    await addBankTxn({ type: mode, amount: parsed, note });
-    await dataChanged();
-    setMode(null);
-    setAmount('');
-    setNote('');
-    setError(null);
-  };
-
-  const onPressActivity = (a: BankActivity) => {
-    if (a.src === 'book') {
-      navigation.navigate('Entry', { id: a.id });
-      return;
-    }
-    const k = BANK_KIND[a.kind ?? ''] ?? BANK_KIND.deposit;
-    Alert.alert(
-      `Delete ${k.title.toLowerCase()}?`,
-      a.kind === 'petty'
-        ? `The matching cash in on ${a.pettyName ?? 'the wallet'} is deleted too.`
-        : `${formatMoney(a.amount, currency)} will be removed from the bank history.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            await deleteBankTxn(a.id);
-            await dataChanged();
-          },
-        },
-      ],
-    );
-  };
 
   const groups: { key: string; title: string; items: BankActivity[] }[] = [];
   for (const a of activity ?? []) {
@@ -81,51 +58,9 @@ export function BankScreen() {
     g.items.push(a);
   }
 
-  // First time on the Bank tab: set up the account here.
-  if (bank && !bank.isSetup) return <BankSetupView />;
-
   return (
-    <Screen>
+    <>
       {bank ? <BankCard bank={bank} currency={currency} /> : null}
-
-      <View style={{ flexDirection: 'row', marginBottom: 12 }}>
-        <Button
-          title="Deposit"
-          icon="plus"
-          kind={mode === 'in' ? 'primary' : 'secondary'}
-          onPress={() => setMode(m => (m === 'in' ? null : 'in'))}
-          style={{ flex: 1, marginRight: 8 }}
-        />
-        <Button
-          title="Withdraw"
-          icon="minus"
-          kind={mode === 'out' ? 'primary' : 'secondary'}
-          color={colors.cashOut}
-          onPress={() => setMode(m => (m === 'out' ? null : 'out'))}
-          style={{ flex: 1 }}
-        />
-      </View>
-
-      {mode ? (
-        <Card>
-          <Text style={s.formTitle}>{mode === 'in' ? 'Deposit to bank' : 'Withdraw from bank'}</Text>
-          <Text style={s.formSub}>Not part of any book. Use a book to track business cash in and cash out.</Text>
-          <Field
-            label={`Amount (${currency})`}
-            value={amount}
-            onChangeText={t => {
-              setAmount(t.replace(/[^0-9.,]/g, ''));
-              setError(null);
-            }}
-            keyboardType="decimal-pad"
-            autoFocus
-            placeholder="0"
-          />
-          <Field label="Note" value={note} onChangeText={setNote} placeholder="Optional" />
-          {error ? <Text style={{ color: colors.danger, marginBottom: 8 }}>{error}</Text> : null}
-          <Button title="Save" icon="check" color={mode === 'in' ? colors.cashIn : colors.cashOut} onPress={save} />
-        </Card>
-      ) : null}
 
       {books && books.length > 0 ? (
         <>
@@ -153,27 +88,28 @@ export function BankScreen() {
       ) : null}
 
       <SectionTitle>Activity</SectionTitle>
-      {activity && activity.length === 0 ? <Empty icon="landmark" title="No activity yet" /> : null}
+      {activity && activity.length === 0 ? (
+        <Empty icon="landmark" title="No activity yet" text="Cash in and cash out in your books show here." />
+      ) : null}
       {groups.map(g => (
         <View key={g.key}>
           <Text style={s.day}>{g.title}</Text>
           <View style={s.list}>
             {g.items.map(a => {
               const isIn = a.type === 'in';
-              const k = a.src === 'bank' ? BANK_KIND[a.kind ?? ''] ?? BANK_KIND.deposit : null;
-              const accent = a.src === 'book' ? a.categoryColor ?? colors.primary : colors.bank;
+              const accent = a.categoryColor ?? colors.primary;
               return (
-                <Pressable key={`${a.src}:${a.id}`} onPress={() => onPressActivity(a)} style={s.row}>
+                <Pressable key={a.id} onPress={() => navigation.navigate('Entry', { id: a.id })} style={s.row}>
                   <View style={[s.icon, { backgroundColor: accent + '22' }]}>
-                    <Icon name={k ? k.icon : a.categoryIcon ?? 'book-open'} size={18} color={accent} />
+                    <Icon name={a.categoryIcon ?? 'book-open'} size={18} color={accent} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.title} numberOfLines={1}>
-                      {a.kind === 'petty' && a.pettyName ? `${isIn ? 'From' : 'To'} ${a.pettyName}` : k ? k.title : a.bookName}
+                      {a.bookName}
                     </Text>
                     <Text style={s.sub} numberOfLines={1}>
                       {formatTime(a.at)}
-                      {a.src === 'book' ? `  ·  ${a.categoryName ?? (isIn ? 'Cash in' : 'Cash out')}` : ''}
+                      {`  ·  ${a.categoryName ?? (isIn ? 'Cash in' : 'Cash out')}`}
                       {a.note ? `  ·  ${a.note}` : ''}
                     </Text>
                   </View>
@@ -187,13 +123,75 @@ export function BankScreen() {
           </View>
         </View>
       ))}
-    </Screen>
+    </>
+  );
+}
+
+function WalletsPart() {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const currency = useStore(s => s.currency);
+  const wallets = useLiveQuery(() => listPrivatePetties());
+  if (!wallets) return null;
+
+  const added = wallets.reduce((n, w) => n + w.totalIn, 0);
+  const spent = wallets.reduce((n, w) => n + w.totalOut, 0);
+  const removed = wallets.reduce((n, w) => n + w.removed, 0);
+  const left = wallets.reduce((n, w) => n + w.balance, 0);
+
+  return (
+    <>
+      <View style={s.walletCard}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Icon name="wallet" size={18} color={colors.yellow} />
+          <Text style={s.walletLabel}>Independent wallets  ·  Left</Text>
+        </View>
+        <Text style={s.walletLeft}>{formatMoney(left, currency)}</Text>
+        <View style={{ flexDirection: 'row', marginTop: 12 }}>
+          <View style={[s.stat, { marginRight: 8 }]}>
+            <Text style={[s.statLabel, { color: colors.cashIn }]}>Total added</Text>
+            <Text style={s.statValue}>{formatMoney(added, currency)}</Text>
+          </View>
+          <View style={s.stat}>
+            <Text style={[s.statLabel, { color: colors.cashOut }]}>Total spent</Text>
+            <Text style={s.statValue}>{formatMoney(spent, currency)}</Text>
+          </View>
+        </View>
+        {removed > 0 ? <Text style={s.walletNote}>Removed {formatMoney(removed, currency)}</Text> : null}
+      </View>
+      <Text style={s.hint}>Not part of the bank. Wallets of a book are counted in their book.</Text>
+
+      <SectionTitle>Each wallet</SectionTitle>
+      {wallets.length === 0 ? (
+        <Empty icon="wallet" title="No wallets yet" />
+      ) : (
+        <View style={s.list}>
+          {wallets.map(w => (
+            <Pressable key={w.id} onPress={() => navigation.navigate('Petty', { id: w.id })} style={s.row}>
+              <View style={[s.icon, { backgroundColor: colors.yellowSoft }]}>
+                <Icon name="wallet" size={18} color={colors.warn} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.title} numberOfLines={1}>
+                  {w.name}
+                </Text>
+                <Text style={s.sub} numberOfLines={1}>
+                  Added {formatMoney(w.totalIn, currency)}  ·  Spent {formatMoney(w.totalOut, currency)}
+                </Text>
+              </View>
+              <Text style={[s.amount, { color: colors.text }]}>{formatMoney(w.balance, currency)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+    </>
   );
 }
 
 const s = StyleSheet.create({
-  formTitle: { fontSize: 17, fontWeight: '800', color: colors.text },
-  formSub: { fontSize: 13, color: colors.sub, marginTop: 4, marginBottom: 12 },
+  tabs: { flexDirection: 'row', backgroundColor: '#F4ECE4', borderRadius: radius.pill, padding: 4, marginBottom: 12 },
+  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderRadius: radius.pill },
+  tabOn: { backgroundColor: colors.card, ...shadow },
+  tabText: { fontSize: 14, fontWeight: '700', color: colors.sub, marginLeft: 6 },
   list: { borderRadius: radius.lg, overflow: 'hidden', marginBottom: 6, backgroundColor: colors.card, ...shadow },
   row: {
     flexDirection: 'row',
@@ -209,4 +207,12 @@ const s = StyleSheet.create({
   sub: { fontSize: 12, color: colors.sub, marginTop: 2 },
   amount: { fontSize: 15, fontWeight: '700', marginLeft: 8 },
   day: { fontSize: 13, fontWeight: '800', color: colors.sub, marginTop: 12, marginBottom: 8 },
+  walletCard: { backgroundColor: colors.bank, borderRadius: radius.lg, padding: 20, marginBottom: 8, ...shadow },
+  walletLabel: { color: '#D6E0EC', fontSize: 14, fontWeight: '700', marginLeft: 8 },
+  walletLeft: { color: '#FFFFFF', fontSize: 30, fontWeight: '900', marginTop: 8 },
+  stat: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: radius.md, padding: 10 },
+  statLabel: { fontSize: 12, fontWeight: '700' },
+  statValue: { fontSize: 15, fontWeight: '800', color: colors.text, marginTop: 2 },
+  walletNote: { color: '#D6E0EC', fontSize: 12, marginTop: 8 },
+  hint: { fontSize: 12, color: colors.sub, marginBottom: 6, marginLeft: 4 },
 });

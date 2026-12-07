@@ -1,6 +1,7 @@
 import {
   backfillLogs,
   renamePerseToWallet,
+  unlinkWalletsFromBank,
   CategoryKind,
   Executor,
   MAIN_BANK_ID,
@@ -113,7 +114,6 @@ export interface Bank {
   id: string;
   name: string;
   balance: number;
-  isSetup: boolean;
 }
 
 export interface BankActivity {
@@ -215,129 +215,35 @@ export async function getCurrency(): Promise<string> {
 
 // ---------- Bank ----------
 
+/**
+ * The bank is the total of all books: every book's cash in minus cash out. It has no money of its own
+ * (old deposits / withdrawals / opening balance in bank_txns are kept but no longer counted).
+ */
 export async function getBank(id = MAIN_BANK_ID): Promise<Bank> {
   const acc = await one('SELECT * FROM bank_accounts WHERE id = ?', [id]);
-  const a = await one(`SELECT ${signed()} AS s FROM bank_txns WHERE account_id = ?`, [id]);
   const b = await one(
     `SELECT ${signed('e.')} AS s FROM entries e JOIN books b ON b.id = e.ledger_id
      WHERE e.ledger_kind = 'book' AND b.account_id = ?`,
     [id],
   );
-  return {
-    id,
-    name: acc.name ?? 'Main account',
-    balance: Number(a.s ?? 0) + Number(b.s ?? 0),
-    isSetup: (await getMeta('bank_setup')) === '1',
-  };
-}
-
-/** First run: name the bank account and record the amount already in it. */
-export async function setupBank(input: { name: string; amount: number }): Promise<void> {
-  const now = nowISO();
-  await transaction(async tx => {
-    await tx.execute('INSERT OR IGNORE INTO bank_accounts (id, name, created_at) VALUES (?, ?, ?)', [
-      MAIN_BANK_ID,
-      'Main account',
-      now,
-    ]);
-    await tx.execute('UPDATE bank_accounts SET name = ? WHERE id = ?', [input.name.trim() || 'Main account', MAIN_BANK_ID]);
-    if (input.amount > 0) {
-      const tid = uuid();
-      await tx.execute(
-        `INSERT INTO bank_txns (id, account_id, type, kind, amount, note, at, link_id, created_at)
-         VALUES (?, ?, 'in', 'opening', ?, 'Opening balance', ?, NULL, ?)`,
-        [tid, MAIN_BANK_ID, input.amount, now, now],
-      );
-      await writeLog(tx, {
-        action: 'added',
-        what: 'opening',
-        placeKind: 'bank',
-        placeId: MAIN_BANK_ID,
-        placeName: input.name.trim() || 'Main account',
-        type: 'in',
-        amount: input.amount,
-        refId: tid,
-        refAt: now,
-      });
-    }
-    await tx.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('bank_setup', '1')");
-  });
+  return { id, name: acc?.name ?? 'Main account', balance: Number(b.s ?? 0) };
 }
 
 export async function renameBank(name: string): Promise<void> {
   await run('UPDATE bank_accounts SET name = ? WHERE id = ?', [name.trim() || 'Main account', MAIN_BANK_ID]);
 }
 
-/** Direct deposit / withdrawal on the bank (not through a book). */
-export async function addBankTxn(input: { type: EntryType; amount: number; note?: string; at?: string }): Promise<string> {
-  const now = nowISO();
-  const at = input.at ?? now;
-  const id = uuid();
-  const note = input.note?.trim() || null;
-  await transaction(async tx => {
-    await tx.execute(
-      `INSERT INTO bank_txns (id, account_id, type, kind, amount, note, at, link_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
-      [id, MAIN_BANK_ID, input.type, input.type === 'in' ? 'deposit' : 'withdraw', input.amount, note, at, now],
-    );
-    await logBankTxn(tx, id, 'added');
-  });
-  return id;
-}
-
-async function logBankTxn(tx: Executor, id: string, action: 'added' | 'deleted') {
-  const r = await tx.execute(
-    'SELECT t.*, a.name AS acc_name FROM bank_txns t LEFT JOIN bank_accounts a ON a.id = t.account_id WHERE t.id = ?',
-    [id],
-  );
-  const t = r.rows?.[0];
-  if (!t) return;
-  await writeLog(tx, {
-    action,
-    what: t.kind === 'opening' ? 'opening' : t.kind === 'deposit' ? 'deposit' : 'withdraw',
-    placeKind: 'bank',
-    placeId: t.account_id,
-    placeName: t.acc_name ?? 'Main account',
-    type: t.type === 'in' ? 'in' : 'out',
-    amount: Number(t.amount),
-    note: t.note ?? null,
-    refId: t.id,
-    refAt: t.at,
-  });
-}
-
-/** Deleting a private Perse funding also removes the Perse-in it created. */
-export async function deleteBankTxn(id: string): Promise<void> {
-  await transaction(async tx => {
-    const res = await tx.execute('SELECT link_id FROM bank_txns WHERE id = ?', [id]);
-    const link = res.rows?.[0]?.link_id;
-    const linked = link ? await entrySnap(tx, link) : null;
-    if (linked) await logEntry(tx, linked, 'deleted', { detail: 'Deleted from the bank page' });
-    else await logBankTxn(tx, id, 'deleted');
-    if (link) await tx.execute('DELETE FROM entries WHERE id = ?', [link]);
-    await tx.execute('DELETE FROM bank_txns WHERE id = ?', [id]);
-  });
-}
-
+/** What makes up the bank: every book entry, newest first. */
 export async function listBankActivity(limit = 300): Promise<BankActivity[]> {
   const rows = await query(
-    `SELECT * FROM (
-       SELECT 'bank' AS src, t.id, t.type, t.kind, t.amount, t.note, t.at,
-              NULL AS book_id, NULL AS book_name, NULL AS c_name, NULL AS c_icon, NULL AS c_color,
-              pe.ledger_id AS petty_id, pw.name AS petty_name
-       FROM bank_txns t
-       LEFT JOIN entries pe ON pe.id = t.link_id
-       LEFT JOIN petty_wallets pw ON pw.id = pe.ledger_id
-       WHERE t.account_id = ?
-       UNION ALL
-       SELECT 'book' AS src, e.id, e.type, NULL AS kind, e.amount, e.note, e.at,
-              b.id AS book_id, b.name AS book_name, c.name AS c_name, c.icon AS c_icon, c.color AS c_color,
-              NULL AS petty_id, NULL AS petty_name
-       FROM entries e JOIN books b ON b.id = e.ledger_id
-       LEFT JOIN categories c ON c.id = e.category_id
-       WHERE e.ledger_kind = 'book' AND b.account_id = ?
-     ) ORDER BY at DESC LIMIT ${Math.floor(limit)}`,
-    [MAIN_BANK_ID, MAIN_BANK_ID],
+    `SELECT 'book' AS src, e.id, e.type, NULL AS kind, e.amount, e.note, e.at,
+            b.id AS book_id, b.name AS book_name, c.name AS c_name, c.icon AS c_icon, c.color AS c_color,
+            NULL AS petty_id, NULL AS petty_name
+     FROM entries e JOIN books b ON b.id = e.ledger_id
+     LEFT JOIN categories c ON c.id = e.category_id
+     WHERE e.ledger_kind = 'book' AND b.account_id = ?
+     ORDER BY e.at DESC LIMIT ${Math.floor(limit)}`,
+    [MAIN_BANK_ID],
   );
   return rows.map(r => ({
     id: r.id,
@@ -751,6 +657,23 @@ export async function deleteCategory(id: string): Promise<void> {
 
 // ---------- Sub-categories ----------
 
+/**
+ * When each category / sub-category was last added or used in an entry (ISO time), for "recent first" lists.
+ * Keys are ids; categories and sub-categories share one map (ids never clash).
+ */
+export async function categoryRecency(): Promise<Record<string, string>> {
+  const rows = await query(
+    `SELECT c.id, MAX(c.created_at, COALESCE((SELECT MAX(e.created_at) FROM entries e WHERE e.category_id = c.id), '')) AS last
+     FROM categories c
+     UNION ALL
+     SELECT x.id, MAX(x.created_at, COALESCE((SELECT MAX(e.created_at) FROM entries e WHERE e.subcategory_id = x.id), '')) AS last
+     FROM subcategories x`,
+  );
+  const out: Record<string, string> = {};
+  for (const r of rows) out[r.id] = r.last ?? '';
+  return out;
+}
+
 export async function listSubcategories(): Promise<Subcategory[]> {
   const rows = await query('SELECT * FROM subcategories ORDER BY sort_order, name COLLATE NOCASE');
   return rows.map(toSubcategory);
@@ -842,9 +765,9 @@ async function guardPerse(tx: Executor, pettyId: string, delta: number, what: 's
 
 /**
  * Adds a cash in / cash out.
- * A Perse-in taken from the main account also writes the other side:
- *   - book's Perse  -> a "Perse" cash-out in that book (so the bank goes down through the book)
- *   - private Perse -> a withdrawal straight from the bank
+ * A book's wallet gets its cash from its book (fromMain): Add cash also writes a "Wallet" cash out in that book,
+ * Remove cash a "Wallet" cash in. An independent wallet is not tied to the bank: fromMain is ignored there,
+ * its cash comes from / goes to "somewhere else".
  */
 export async function addEntry(input: NewEntry): Promise<string> {
   // A book cash out with category "Wallet" = money moved into that book's own wallet: written as the
@@ -860,29 +783,21 @@ export async function addEntry(input: NewEntry): Promise<string> {
   const note = input.note?.trim() || null;
   const isPetty = input.kind === 'petty';
   const isRemoval = isPetty && input.type === 'out' && input.fromMain !== undefined;
-  const isFunding = isPetty && !!input.fromMain; // money moves between the Perse and the main account / book
-  const back = input.type === 'out'; // Remove cash back to the main account: the other side is a cash in
-  const wallet = isFunding ? await getPettyWallet(input.id) : null;
-  if (isFunding && !wallet) throw new Error('Wallet not found');
+  const wallet = isPetty && input.fromMain ? await getPettyWallet(input.id) : null;
+  if (isPetty && input.fromMain && !wallet) throw new Error('Wallet not found');
+  const isFunding = !!wallet?.bookId; // money moves between a book's wallet and its book
+  const back = input.type === 'out'; // Remove cash back to the book: the other side is a cash in
 
   await transaction(async tx => {
     if (input.kind === 'petty' && input.type === 'out') await guardPerse(tx, input.id, -input.amount, 'spend');
     let linkId: string | null = null;
     if (isFunding && wallet) {
       linkId = uuid();
-      if (wallet.bookId) {
-        await tx.execute(
-          `INSERT INTO entries (id, ledger_kind, ledger_id, type, amount, category_id, note, at, source, link_id, created_at, updated_at)
-           VALUES (?, 'book', ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
-          [linkId, wallet.bookId, back ? 'in' : 'out', input.amount, PETTY_CATEGORY_ID, note, at, id, now, now],
-        );
-      } else {
-        await tx.execute(
-          `INSERT INTO bank_txns (id, account_id, type, kind, amount, note, at, link_id, created_at)
-           VALUES (?, ?, ?, 'petty', ?, ?, ?, ?, ?)`,
-          [linkId, MAIN_BANK_ID, back ? 'in' : 'out', input.amount, note ?? `${back ? 'From' : 'To'} ${wallet.name}`, at, id, now],
-        );
-      }
+      await tx.execute(
+        `INSERT INTO entries (id, ledger_kind, ledger_id, type, amount, category_id, note, at, source, link_id, created_at, updated_at)
+         VALUES (?, 'book', ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+        [linkId, wallet.bookId, back ? 'in' : 'out', input.amount, PETTY_CATEGORY_ID, note, at, id, now, now],
+      );
     }
     const source = (isPetty && input.type === 'in') || isRemoval ? (isFunding ? 'bank' : 'other') : null;
     await tx.execute(
@@ -1308,7 +1223,7 @@ const TABLES: TableName[] = [
   'logs',
   'reminders',
 ];
-const META_KEYS = ['bank_setup', 'quick_ledger'];
+const META_KEYS = ['quick_ledger'];
 
 export async function exportAll(): Promise<DataSnapshot> {
   const pick = async (t: TableName) => {
@@ -1406,6 +1321,8 @@ export async function replaceAll(s: DataSnapshot): Promise<void> {
     if (!Array.isArray((s as any).logs)) await backfillLogs(tx);
     // Backups made before "Perse" was renamed "Wallet".
     await renamePerseToWallet(tx);
+    // Backups made when independent wallets could take money from the bank.
+    await unlinkWalletsFromBank(tx);
     await tx.execute('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', ['currency', s.currency || 'AED']);
     for (const [k, v] of Object.entries(s.meta ?? {})) {
       if (v != null && META_KEYS.includes(k)) {

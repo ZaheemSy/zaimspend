@@ -90,3 +90,17 @@ test('managers are in the backup', async () => {
   expect([f.name, f.phone, f.count]).toEqual(['Carrefour', '123', 1]);
   expect((await repo.listSubcategories()).map(s => s.name)).toContain('Cafe');
 });
+
+test('categoryRecency: newly added and recently used come first', async () => {
+  const gym = await repo.addCategory({ name: 'Gym recency', kind: 'out' });
+  const fee = await repo.addSubcategory(gym.id, 'Monthly fee');
+  const r1 = await repo.categoryRecency();
+  expect(r1[gym.id] >= r1.cat_food).toBe(true);
+  expect(r1[fee.id]).toBeTruthy();
+
+  await new Promise<void>(res => setTimeout(res, 5));
+  const book = await repo.createBook('Recency book');
+  await repo.addEntry({ kind: 'book', id: book, type: 'out', amount: 100, categoryId: 'cat_food', note: null as any });
+  const r2 = await repo.categoryRecency();
+  expect(r2.cat_food > r2[gym.id]).toBe(true);
+});

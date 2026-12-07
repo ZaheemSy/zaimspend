@@ -31,8 +31,8 @@ export function EntryRow({
   const tag =
     isPetty && e.source === 'bank'
       ? isIn
-        ? 'From bank'
-        : 'To bank'
+        ? 'From book'
+        : 'To book'
       : e.ledgerKind === 'book' && e.linkId
       ? isIn
         ? 'From wallet'
