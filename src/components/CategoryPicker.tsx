@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, matches, SearchBar, styles as ui } from './ui';
 import { Icon, CATEGORY_ICON_KEYS } from './Icon';
 import { SlidingTabs } from './SlidingTabs';
+import { useKeyboardLift } from './useKeyboardLift';
 import { addCategory, addSubcategory, categoryRecency, EntryType } from '../db/repo';
 import { dataChanged, useLiveQuery, usePickableCategories, useStore } from '../store/useStore';
 import { colors, radius, CATEGORY_COLORS } from '../theme';
@@ -97,12 +98,15 @@ function Sheet({
   children: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  // No KeyboardAvoidingView (it made the sheet shake where Android already shrinks the pop-up). Where it does not
+  // (newer phones), lift the sheet by the part of the keyboard that covers it.
+  const lift = useKeyboardLift();
+  const lifted = lift.padding > 0;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
-      {/* No KeyboardAvoidingView: Android already resizes the pop-up for the keyboard; both together made it shake. */}
-      <View style={{ flex: 1 }}>
-        <Pressable style={s.overlay} onPress={onCancel} />
-        <View style={s.sheet}>
+      <View style={{ flex: 1, paddingBottom: lift.padding }} onLayout={lift.onLayout}>
+        <Pressable style={[s.overlay, lifted && { flex: 0, minHeight: 40 }]} onPress={onCancel} />
+        <View style={[s.sheet, lifted && { height: undefined, flex: 1 }]}>
           <View style={s.head}>
             <Text style={s.title} numberOfLines={1}>
               {title}

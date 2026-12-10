@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { ensureParty, listParties, partiesUsedWith, PARTY_LABEL, PartyKind } from '../db/parties';
 import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
 import { Icon } from './Icon';
+import { useKeyboardLift } from './useKeyboardLift';
 import { colors, radius } from '../theme';
 
 /**
@@ -37,6 +38,8 @@ export function PartyPicker({
       : undefined,
   );
   const [open, setOpen] = useState(false);
+  // Keeps the sheet (and the name being typed) above the keyboard on phones where the pop-up does not shrink.
+  const lift = useKeyboardLift();
   const [q, setQ] = useState('');
   const [error, setError] = useState<string | null>(null);
   const selected = (all ?? []).find(p => p.id === value);
@@ -92,7 +95,7 @@ export function PartyPicker({
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
-        <Pressable style={s.overlay} onPress={close}>
+        <Pressable style={[s.overlay, { paddingBottom: lift.padding }]} onPress={close} onLayout={lift.onLayout}>
           <Pressable style={s.sheet} onPress={() => {}}>
             <View style={s.head}>
               <Text style={s.title}>Choose {L.one.toLowerCase()}</Text>
@@ -117,7 +120,7 @@ export function PartyPicker({
               />
             </View>
             {error ? <Text style={s.error}>{error}</Text> : null}
-            <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 380 }}>
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 380, flexShrink: 1 }}>
               {term && !exact ? (
                 <Pressable onPress={addNew} style={s.row}>
                   <View style={[s.avatar, { backgroundColor: colors.primarySoft }]}>
@@ -177,13 +180,14 @@ const s = StyleSheet.create({
     marginBottom: 8,
   },
   fieldText: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text, marginLeft: 10 },
-  overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
+  overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end', paddingTop: 40 },
   sheet: {
     backgroundColor: colors.card,
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
     padding: 16,
     paddingBottom: 28,
+    maxHeight: '100%',
   },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   title: { fontSize: 18, fontWeight: '900', color: colors.text },
