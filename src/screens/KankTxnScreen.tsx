@@ -15,6 +15,7 @@ import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
 import { Button, Card, Field, Loading, Screen } from '../components/ui';
 import { DateField, dayToISO } from '../components/DateField';
 import { Icon } from '../components/Icon';
+import { SlidingTabs } from '../components/SlidingTabs';
 import { KANK_LABEL } from './KankPersonScreen';
 import { colors, radius } from '../theme';
 import { formatMoney, parseAmount, toInputString } from '../utils/money';
@@ -252,18 +253,17 @@ export function KankTxnScreen({ route, navigation }: RootScreenProps<'KankTxn'>)
 
         {/* Gave / took switch for a new loan */}
         {isLoan && !editId ? (
-          <View style={s.seg}>
-            {(['lent', 'borrowed'] as const).map(k => (
-              <Pressable
-                key={k}
-                onPress={() => setDir(k)}
-                style={[s.segBtn, dir === k && { backgroundColor: KANK_LABEL[k].color }]}>
-                <Text style={[s.segText, dir === k && { color: '#FFFFFF' }]}>
-                  {k === 'lent' ? 'I gave (to get back)' : 'I took (to give back)'}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          <SlidingTabs
+            tabs={(['lent', 'borrowed'] as const).map(k => ({
+              k,
+              label: k === 'lent' ? 'I gave (to get back)' : 'I took (to give back)',
+              color: KANK_LABEL[k].color,
+            }))}
+            value={dir}
+            onChange={setDir}
+            style={s.seg}
+            textStyle={s.segText}
+          />
         ) : null}
 
         <Text style={s.label}>Amount ({currency})</Text>
@@ -281,7 +281,7 @@ export function KankTxnScreen({ route, navigation }: RootScreenProps<'KankTxn'>)
         {isLoan ? (
           <DateField label="Pay back by (optional)" value={due} onChange={setDue} optional placeholder="No due date" accent={L.color} />
         ) : null}
-        <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder={isLoan ? 'e.g. for rent' : 'e.g. cash, bank transfer'} />
+        <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder={isLoan ? 'e.g. for rent' : 'e.g. cash, bank transfer'} multiline textAlignVertical="top" style={{ minHeight: 88 }} />
         {!isLoan && detail && parsed && parsed > Math.max(0, sideBalance) ? (
           <View style={s.extraNote}>
             <Icon name="info" size={15} color={colors.warn} />
@@ -298,19 +298,19 @@ export function KankTxnScreen({ route, navigation }: RootScreenProps<'KankTxn'>)
       {!isLoan && personId ? (
         <Card>
           <Text style={s.cardTitle}>Which loans does this pay?</Text>
-          <View style={s.seg}>
-            <Pressable
-              onPress={() => {
-                setMode('auto');
-                setLinks([]);
-              }}
-              style={[s.segBtn, mode === 'auto' && { backgroundColor: L.color }]}>
-              <Text style={[s.segText, mode === 'auto' && { color: '#FFFFFF' }]}>Oldest first</Text>
-            </Pressable>
-            <Pressable onPress={() => setMode('pick')} style={[s.segBtn, mode === 'pick' && { backgroundColor: L.color }]}>
-              <Text style={[s.segText, mode === 'pick' && { color: '#FFFFFF' }]}>Choose loans</Text>
-            </Pressable>
-          </View>
+          <SlidingTabs
+            tabs={[
+              { k: 'auto', label: 'Oldest first', color: L.color },
+              { k: 'pick', label: 'Choose loans', color: L.color },
+            ]}
+            value={mode}
+            onChange={m => {
+              setMode(m);
+              if (m === 'auto') setLinks([]);
+            }}
+            style={s.seg}
+            textStyle={s.segText}
+          />
           {mode === 'auto' ? (
             <Text style={s.hint}>
               Just takes it off the total. It pays the oldest open loans first
@@ -409,7 +409,6 @@ const s = StyleSheet.create({
   },
   sugText: { fontSize: 13, fontWeight: '700', color: colors.text },
   seg: { flexDirection: 'row', backgroundColor: colors.bg, borderRadius: radius.pill, padding: 4, marginBottom: 14 },
-  segBtn: { flex: 1, paddingVertical: 10, borderRadius: radius.pill, alignItems: 'center' },
   segText: { fontSize: 13, fontWeight: '800', color: colors.sub },
   label: { fontSize: 13, color: colors.sub, marginBottom: 6, fontWeight: '600' },
   amount: {

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   Pressable,
   ScrollView,
   StyleProp,
@@ -14,12 +15,46 @@ import {
 import { colors, radius, shadow, space } from '../theme';
 import { Icon } from './Icon';
 
+/**
+ * Scrolling page. The app is edge-to-edge, so Android does not shrink the window for the keyboard: the keyboard
+ * would cover the bottom of a form and the page could not scroll to it. While the keyboard is up the page gets
+ * that much room at the bottom, and the field being typed in is scrolled above the keyboard.
+ */
 export function Screen({ children, padded = true }: { children: React.ReactNode; padded?: boolean }) {
+  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const offset = useRef(0);
+  const [kb, setKb] = useState(0);
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', e => {
+      setKb(e.endCoordinates.height);
+      const keyboardTop = e.endCoordinates.screenY;
+      const input = TextInput.State.currentlyFocusedInput() as any;
+      // After the extra room is laid out, lift the focused field above the keyboard if it is under it.
+      setTimeout(() => {
+        input?.measureInWindow?.((_x: number, y: number, _w: number, h: number) => {
+          const over = y + h + 24 - keyboardTop;
+          if (over > 0) ref.current?.scrollTo({ y: offset.current + over, animated: true });
+        });
+      }, 60);
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKb(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
   return (
     <ScrollView
+      ref={ref}
       style={{ flex: 1, backgroundColor: colors.bg }}
-      contentContainerStyle={{ padding: padded ? space.lg : 0, paddingBottom: 48 }}
-      keyboardShouldPersistTaps="handled">
+      contentContainerStyle={{ padding: padded ? space.lg : 0, paddingBottom: 48 + kb }}
+      keyboardShouldPersistTaps="handled"
+      onScroll={e => {
+        offset.current = e.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={32}>
       {children}
     </ScrollView>
   );

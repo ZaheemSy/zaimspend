@@ -5,6 +5,7 @@ import { useLiveQuery, useStore } from '../store/useStore';
 import { BankCard } from '../components/BankCard';
 import { Empty, Screen, SectionTitle } from '../components/ui';
 import { Icon } from '../components/Icon';
+import { SlidingTabs } from '../components/SlidingTabs';
 import { colors, radius, shadow } from '../theme';
 import { formatMoney } from '../utils/money';
 import { dayKey, formatDayHeader, formatTime } from '../utils/date';
@@ -22,19 +23,19 @@ export function BankScreen() {
   const [tab, setTab] = useState<Tab>('books');
   return (
     <Screen>
-      <View style={s.tabs}>
-        {(
+      <SlidingTabs
+        tabs={
           [
             { k: 'books', label: 'Books', icon: 'book-open' },
             { k: 'wallets', label: 'Wallets', icon: 'wallet' },
           ] as const
-        ).map(t => (
-          <Pressable key={t.k} onPress={() => setTab(t.k)} style={[s.tab, tab === t.k && s.tabOn]}>
-            <Icon name={t.icon} size={15} color={tab === t.k ? colors.bank : colors.sub} />
-            <Text style={[s.tabText, tab === t.k && { color: colors.text }]}>{t.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+        }
+        value={tab}
+        onChange={setTab}
+        activeIconColor={colors.bank}
+        style={{ marginBottom: 12 }}
+        textStyle={{ fontSize: 14 }}
+      />
       {tab === 'books' ? <BooksPart /> : <WalletsPart />}
     </Screen>
   );
@@ -188,10 +189,6 @@ function WalletsPart() {
 }
 
 const s = StyleSheet.create({
-  tabs: { flexDirection: 'row', backgroundColor: '#F4ECE4', borderRadius: radius.pill, padding: 4, marginBottom: 12 },
-  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderRadius: radius.pill },
-  tabOn: { backgroundColor: colors.card, ...shadow },
-  tabText: { fontSize: 14, fontWeight: '700', color: colors.sub, marginLeft: 6 },
   list: { borderRadius: radius.lg, overflow: 'hidden', marginBottom: 6, backgroundColor: colors.card, ...shadow },
   row: {
     flexDirection: 'row',

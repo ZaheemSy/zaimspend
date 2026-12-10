@@ -104,3 +104,28 @@ test('categoryRecency: newly added and recently used come first', async () => {
   const r2 = await repo.categoryRecency();
   expect(r2.cat_food > r2[gym.id]).toBe(true);
 });
+
+test('firms: totals for a period / category, and the ones used with a sub-category first', async () => {
+  const book = await repo.createBook('Firm filter book');
+  const resto = (await repo.addSubcategory('cat_food', 'Resto filter')).id;
+  const abc = await parties.ensureParty('firm', 'ABC Resto');
+  const xdf = await parties.ensureParty('firm', 'XDF Resto');
+  const fuel = await parties.ensureParty('firm', 'Pump');
+  const add = (amount: number, firmId: string, categoryId: string, subcategoryId: string | null, at: string) =>
+    repo.addEntry({ kind: 'book', id: book, type: 'out', amount, categoryId, subcategoryId, firmId, at });
+  await add(1000, abc, 'cat_food', resto, '2026-11-10T10:00:00.000Z');
+  await add(500, abc, 'cat_food', resto, '2026-12-02T10:00:00.000Z');
+  await add(800, xdf, 'cat_food', resto, '2026-12-03T10:00:00.000Z');
+  await add(300, fuel, 'cat_fuel', null, '2026-12-04T10:00:00.000Z');
+
+  const dec = { from: '2026-12-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' };
+  const get = async (f: parties.PartyFilter) =>
+    Object.fromEntries((await parties.listParties('firm', f)).filter(p => p.count > 0).map(p => [p.name, p.totalOut]));
+  expect(await get({ categoryId: 'cat_food', subcategoryId: resto })).toEqual({ 'ABC Resto': 1500, 'XDF Resto': 800 });
+  expect(await get({ ...dec, categoryId: 'cat_food', subcategoryId: resto })).toEqual({ 'ABC Resto': 500, 'XDF Resto': 800 });
+  expect((await get(dec))['Pump']).toBe(300);
+
+  const used = await parties.partiesUsedWith('firm', 'cat_food', resto);
+  expect(Object.keys(used).sort()).toEqual([abc, xdf].sort());
+  expect(await parties.partiesUsedWith('firm', null, null)).toEqual({});
+});

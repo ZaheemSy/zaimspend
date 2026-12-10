@@ -52,17 +52,49 @@ async function byName(ex: Executor | null, kind: PartyKind, name: string): Promi
   return (rows[0] as any)?.id ?? null;
 }
 
-export async function listParties(kind: PartyKind): Promise<PartySummary[]> {
+/** Narrows the totals of listParties: a time range [from, to) and / or a category / sub-category. */
+export interface PartyFilter {
+  from?: string;
+  to?: string;
+  categoryId?: string | null;
+  subcategoryId?: string | null;
+}
+
+/**
+ * Firms or people with their entry count, cash in / out and last use. With a filter the numbers only count the
+ * matching entries (Kanks count is never filtered).
+ */
+export async function listParties(kind: PartyKind, f: PartyFilter = {}): Promise<PartySummary[]> {
   const col = COLUMN[kind];
+  const conds: string[] = [`${col} = t.id`];
+  const params: any[] = [];
+  if (f.from) {
+    conds.push('at >= ?');
+    params.push(f.from);
+  }
+  if (f.to) {
+    conds.push('at < ?');
+    params.push(f.to);
+  }
+  if (f.categoryId) {
+    conds.push('category_id = ?');
+    params.push(f.categoryId);
+  }
+  if (f.subcategoryId) {
+    conds.push('subcategory_id = ?');
+    params.push(f.subcategoryId);
+  }
+  const where = conds.join(' AND ');
   const rows = await query(
     `SELECT t.*,
-       (SELECT COUNT(*) FROM entries WHERE ${col} = t.id) AS cnt,
-       (SELECT COALESCE(SUM(amount), 0) FROM entries WHERE ${col} = t.id AND type = 'in') AS t_in,
-       (SELECT COALESCE(SUM(amount), 0) FROM entries WHERE ${col} = t.id AND type = 'out') AS t_out,
-       (SELECT MAX(at) FROM entries WHERE ${col} = t.id) AS last_at,
+       (SELECT COUNT(*) FROM entries WHERE ${where}) AS cnt,
+       (SELECT COALESCE(SUM(amount), 0) FROM entries WHERE ${where} AND type = 'in') AS t_in,
+       (SELECT COALESCE(SUM(amount), 0) FROM entries WHERE ${where} AND type = 'out') AS t_out,
+       (SELECT MAX(at) FROM entries WHERE ${where}) AS last_at,
        ${kind === 'person' ? '(SELECT COUNT(*) FROM kank_txns WHERE person_id = t.id)' : '0'} AS k_cnt
      FROM ${TABLE[kind]} t
      ORDER BY t.name COLLATE NOCASE`,
+    [...params, ...params, ...params, ...params],
   );
   return rows.map(r => ({
     ...toParty(kind, r),
@@ -72,6 +104,28 @@ export async function listParties(kind: PartyKind): Promise<PartySummary[]> {
     lastAt: r.last_at ?? null,
     kankCount: Number(r.k_cnt),
   }));
+}
+
+/**
+ * Firms / people already used with a category (or sub-category): id -> last time used with it.
+ * The picker lists these first (e.g. the restaurants used under Food > Restaurant).
+ */
+export async function partiesUsedWith(
+  kind: PartyKind,
+  categoryId: string | null,
+  subcategoryId: string | null,
+): Promise<Record<string, string>> {
+  if (!categoryId) return {};
+  const col = COLUMN[kind];
+  const rows = await query(
+    `SELECT ${col} AS id, MAX(at) AS last FROM entries
+     WHERE ${col} IS NOT NULL AND category_id = ? ${subcategoryId ? 'AND subcategory_id = ?' : ''}
+     GROUP BY ${col}`,
+    subcategoryId ? [categoryId, subcategoryId] : [categoryId],
+  );
+  const out: Record<string, string> = {};
+  for (const r of rows) out[r.id] = r.last;
+  return out;
 }
 
 export async function getParty(kind: PartyKind, id: string): Promise<PartySummary | null> {

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   addEntry,
   Entry,
@@ -18,6 +18,7 @@ import { PartyPicker } from './PartyPicker';
 import { BookPicker } from './BookPicker';
 import { Button, Chip } from './ui';
 import { Icon } from './Icon';
+import { SlidingTabs } from './SlidingTabs';
 import { colors, radius } from '../theme';
 import { formatMoney, parseAmount, toInputString } from '../utils/money';
 import { formatDateTime } from '../utils/date';
@@ -194,25 +195,22 @@ export function EntryForm({
       ) : null}
 
       {pickBook && !isEdit ? null : !isEdit ? (
-        <View style={s.segment}>
-          {(['in', 'out'] as EntryType[]).map(t => {
-            const on = type === t;
+        <SlidingTabs
+          tabs={(['in', 'out'] as EntryType[]).map(t => {
             const c = t === 'in' ? colors.cashIn : colors.cashOut;
-            return (
-              <Pressable
-                key={t}
-                onPress={() => {
-                  setType(t);
-                  setCategoryId(null);
-                  setSubcategoryId(null);
-                }}
-                style={[s.segBtn, on && { backgroundColor: c }]}>
-                <Icon name={t === 'in' ? 'arrow-down-left' : 'arrow-up-right'} size={16} color={on ? '#FFFFFF' : c} />
-                <Text style={[s.segText, { color: on ? '#FFFFFF' : c }]}>{labels[t]}</Text>
-              </Pressable>
-            );
+            return { k: t, label: labels[t], icon: t === 'in' ? 'arrow-down-left' : 'arrow-up-right', color: c, idleColor: c };
           })}
-        </View>
+          value={type}
+          onChange={t => {
+            setType(t);
+            setCategoryId(null);
+            setSubcategoryId(null);
+          }}
+          style={s.segment}
+          thumbStyle={{ borderRadius: radius.sm }}
+          textStyle={s.segText}
+          iconSize={16}
+        />
       ) : (
         <Text style={s.meta}>
           {isReturn ? 'Returned (money back)' : isRemoval ? 'Remove cash' : labels[type]}
@@ -291,8 +289,8 @@ export function EntryForm({
 
       {!isAddCash && !toWallet ? (
         <View style={{ marginTop: 10 }}>
-          <PartyPicker kind="person" value={personId} onChange={setPersonId} />
-          <PartyPicker kind="firm" value={firmId} onChange={setFirmId} />
+          <PartyPicker kind="person" value={personId} onChange={setPersonId} categoryId={categoryId} subcategoryId={subcategoryId} />
+          <PartyPicker kind="firm" value={firmId} onChange={setFirmId} categoryId={categoryId} subcategoryId={subcategoryId} />
         </View>
       ) : null}
 
@@ -336,14 +334,6 @@ const s = StyleSheet.create({
     padding: 4,
     marginTop: 4,
     marginBottom: 14,
-  },
-  segBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: radius.sm,
   },
   segText: { fontSize: 15, fontWeight: '700', marginLeft: 6 },
   amountRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 2, paddingBottom: 4 },

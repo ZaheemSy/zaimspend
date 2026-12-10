@@ -18,6 +18,7 @@ import { Button, Chip, Empty, Loading, SectionTitle } from '../components/ui';
 import { EntryRow } from '../components/EntryRow';
 import { Breakdown } from '../components/Breakdown';
 import { Icon } from '../components/Icon';
+import { SlidingTabs } from '../components/SlidingTabs';
 import { BookHero } from '../components/BookHero';
 import { colors, radius, shadow } from '../theme';
 import { formatMoney } from '../utils/money';
@@ -231,29 +232,20 @@ export function LedgerView({
           </Pressable>
         ) : null}
 
-        <View style={s.tabs}>
-          {(
+        <SlidingTabs
+          tabs={
             [
               { k: 'entries', label: 'Entries', icon: 'layers' },
               { k: 'categories', label: 'By category', icon: 'chart-pie' },
             ] as const
-          ).map(t => (
-            <Pressable
-              key={t.k}
-              onPress={() => setView(t.k)}
-              style={[s.tab, view === t.k && s.tabOn]}
-            >
-              <Icon
-                name={t.icon}
-                size={16}
-                color={view === t.k ? colors.primary : colors.sub}
-              />
-              <Text style={[s.tabText, view === t.k && { color: colors.text }]}>
-                {t.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+          }
+          value={view}
+          onChange={setView}
+          activeIconColor={colors.primary}
+          style={s.tabs}
+          textStyle={{ fontSize: 14 }}
+          iconSize={16}
+        />
 
         {view === 'entries' ? (
           <>
@@ -519,21 +511,6 @@ const s = StyleSheet.create({
     borderRadius: radius.pill,
     padding: 4,
     marginBottom: 8,
-  },
-  tab: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: radius.pill,
-  },
-  tabOn: { backgroundColor: colors.card, ...shadow },
-  tabText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.sub,
-    marginLeft: 6,
   },
   list: {
     borderRadius: radius.lg,

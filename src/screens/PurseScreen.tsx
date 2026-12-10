@@ -20,6 +20,7 @@ import { EntryRow } from '../components/EntryRow';
 import { Breakdown } from '../components/Breakdown';
 import { DateField, dayToISO } from '../components/DateField';
 import { Icon } from '../components/Icon';
+import { SlidingTabs } from '../components/SlidingTabs';
 import { colors, radius, shadow } from '../theme';
 import { formatMoney, parseAmount } from '../utils/money';
 import { dayKey, formatDayHeader, startOfDay } from '../utils/date';
@@ -76,22 +77,17 @@ export function PurseView({ pettyId }: { pettyId: string }) {
           note={summary.removed > 0 ? `Removed ${formatMoney(summary.removed, currency)}` : undefined}
         />
 
-        <View style={s.tabs}>
-          {(
+        <SlidingTabs
+          tabs={
             [
               { k: 'spend', label: 'Spend', icon: 'arrow-up-right' },
               { k: 'added', label: 'Money added', icon: 'arrow-down-left' },
               { k: 'categories', label: 'Categories', icon: 'chart-pie' },
             ] as const
-          ).map(t => (
-            <Pressable key={t.k} onPress={() => setTab(t.k)} style={[s.tab, tab === t.k && s.tabOn]}>
-              <Icon name={t.icon} size={15} color={tab === t.k ? colors.warn : colors.sub} />
-              <Text style={[s.tabText, tab === t.k && { color: colors.text }]} numberOfLines={1}>
-                {t.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+          }
+          value={tab}
+          onChange={setTab}
+        />
 
         {tab === 'spend' ? (
           spends.length === 0 ? (
@@ -431,10 +427,6 @@ export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; 
 }
 
 const s = StyleSheet.create({
-  tabs: { flexDirection: 'row', backgroundColor: '#F4ECE4', borderRadius: radius.pill, padding: 4, marginBottom: 6 },
-  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderRadius: radius.pill },
-  tabOn: { backgroundColor: colors.card, ...shadow },
-  tabText: { fontSize: 13, fontWeight: '700', color: colors.sub, marginLeft: 5, flexShrink: 1 },
   list: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.card, ...shadow },
   dayTotal: { fontSize: 13, fontWeight: '700', color: colors.cashOut },
   footer: {

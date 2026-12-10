@@ -398,3 +398,28 @@ test('v13: old bank links of independent wallets are undone, book wallets keep t
   expect(await repo.getEntry(bookIn)).toMatchObject({ source: 'bank' });
   expect((await repo.getEntry(bookIn))!.linkId).toBeTruthy();
 });
+
+test('charts: money counted once (wallet funding skipped, returns taken off), slices add up', async () => {
+  const { groupSlices, filterPath, total, NONE } = require('../src/charts/group');
+  const before = await repo.listChartEntries('out');
+  const book = await repo.createBook('Chart book');
+  const resto = (await repo.addSubcategory('cat_food', 'Chart resto')).id;
+  // Book cash out 200 to its wallet (skipped), spend 150 there with a 50 return, plus a book cash out 300
+  const bw = (await repo.getBook(book))!.pettyId;
+  await repo.addEntry({ kind: 'book', id: book, type: 'in', amount: AED(1000), categoryId: null });
+  await repo.addEntry({ kind: 'petty', id: bw, type: 'in', amount: AED(200), categoryId: null, fromMain: true });
+  const spend = await repo.addEntry({ kind: 'petty', id: bw, type: 'out', amount: AED(150), categoryId: 'cat_food', subcategoryId: resto });
+  await repo.addReturn({ spendId: spend, amount: AED(50) });
+  await repo.addEntry({ kind: 'book', id: book, type: 'out', amount: AED(300), categoryId: 'cat_food' });
+
+  const rows = (await repo.listChartEntries('out')).filter((e: any) => !before.some((b: any) => b.id === e.id));
+  expect(total(rows)).toBe(AED(400));
+  expect(groupSlices(rows, 'category').map((s: any) => [s.key, s.amount])).toEqual([['cat_food', AED(400)]]);
+  const food = filterPath(rows, { categoryId: 'cat_food' });
+  expect(groupSlices(food, 'subcategory').map((s: any) => [s.key, s.amount])).toEqual([
+    [resto, AED(100)],
+    [NONE, AED(300)],
+  ]);
+  expect(groupSlices(food, 'firm').map((s: any) => [s.name, s.amount])).toEqual([['No firm', AED(400)]]);
+  expect(total(await repo.listChartEntries('in')) >= AED(1000)).toBe(true);
+});

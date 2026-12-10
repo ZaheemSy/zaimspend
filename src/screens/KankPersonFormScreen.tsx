@@ -85,7 +85,7 @@ export function KankPersonFormScreen({ route, navigation }: RootScreenProps<'Kan
           autoFocus={!id}
         />
         <Field label="Phone (optional)" value={phone} onChangeText={setPhone} placeholder="+971…" keyboardType="phone-pad" />
-        <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="e.g. neighbour, colleague" />
+        <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="e.g. neighbour, colleague" multiline textAlignVertical="top" style={{ minHeight: 88 }} />
         {error ? <Text style={{ color: colors.danger, marginBottom: 8 }}>{error}</Text> : null}
         <Button title="Save" icon="check" color={colors.purple} onPress={save} loading={saving} disabled={!name.trim()} />
       </Card>

@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AlarmClock,
+  ArrowDownAZ,
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
@@ -92,6 +93,7 @@ import { colors } from '../theme';
 
 /** Icons are stored in the database by key, so keys must never change once released. */
 const ICONS: Record<string, LucideIcon> = {
+  'arrow-down-a-z': ArrowDownAZ,
   'arrow-down-left': ArrowDownLeft,
   'arrow-up-right': ArrowUpRight,
   'arrow-left-right': ArrowLeftRight,

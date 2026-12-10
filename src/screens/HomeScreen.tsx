@@ -86,19 +86,29 @@ export function HomeScreen() {
               {'  '}Wallets {formatMoney(walletTotal, currency)}
             </Text>
           </Pressable>
-          <Pressable
-            onPress={() => nav.navigate('Logs', { kanks: false })}
-            style={({ pressed }) => [s.bannerBtn, pressed && { opacity: 0.85 }]}
-          >
-            <Icon name="history" size={17} color={colors.text} strokeWidth={2.6} />
-            <Text style={[s.bannerBtnText, { marginLeft: 6 }]}>Logs</Text>
-            <Icon
-              name="chevron-right"
-              size={18}
-              color={colors.text}
-              strokeWidth={2.6}
-            />
-          </Pressable>
+          <View style={s.bannerBtns}>
+            <Pressable
+              onPress={() => nav.navigate('Logs', { kanks: false })}
+              style={({ pressed }) => [s.bannerBtn, pressed && { opacity: 0.85 }]}
+            >
+              <Icon name="history" size={17} color={colors.text} strokeWidth={2.6} />
+              <Text style={[s.bannerBtnText, { marginLeft: 6 }]}>Logs</Text>
+              <Icon
+                name="chevron-right"
+                size={18}
+                color={colors.text}
+                strokeWidth={2.6}
+              />
+            </Pressable>
+            <Pressable
+              onPress={() => nav.navigate('Charts')}
+              accessibilityLabel="Charts"
+              hitSlop={6}
+              style={({ pressed }) => [s.bannerBtn, s.bannerIconBtn, pressed && { opacity: 0.85 }]}
+            >
+              <Icon name="chart-pie" size={19} color={colors.text} strokeWidth={2.6} />
+            </Pressable>
+          </View>
         </View>
         {/* Boy holding a chart card (cropped from "Smiling Boy Holding Rising Bar Chart"), pinned bottom right. */}
         <Image source={HOME_ART} style={s.bannerArt} resizeMode="contain" />
@@ -373,6 +383,8 @@ const s = StyleSheet.create({
     paddingRight: 10,
     marginTop: 12,
   },
+  bannerIconBtn: { marginLeft: 8, paddingLeft: 11, paddingRight: 11 },
+  bannerBtns: { flexDirection: 'row', alignItems: 'center' },
   bannerBtnText: {
     fontSize: 15,
     fontWeight: '800',

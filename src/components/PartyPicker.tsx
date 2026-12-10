@@ -1,35 +1,57 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ensureParty, listParties, PARTY_LABEL, PartyKind } from '../db/parties';
-import { dataChanged, useLiveQuery } from '../store/useStore';
+import { ensureParty, listParties, partiesUsedWith, PARTY_LABEL, PartyKind } from '../db/parties';
+import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
 import { Icon } from './Icon';
 import { colors, radius } from '../theme';
 
 /**
  * Optional person / firm for an entry: a field that opens a searchable list.
  * Typing a name that is not in the list adds it to the People / Firms manager straight away.
+ * With a category / sub-category, the ones already used with it come first (e.g. restaurants under Food > Restaurant).
  */
 export function PartyPicker({
   kind,
   value,
   onChange,
+  categoryId = null,
+  subcategoryId = null,
 }: {
   kind: PartyKind;
   value: string | null;
   onChange: (id: string | null) => void;
+  categoryId?: string | null;
+  subcategoryId?: string | null;
 }) {
   const L = PARTY_LABEL[kind];
   const all = useLiveQuery(() => listParties(kind), [kind]);
+  const used = useLiveQuery(
+    () => partiesUsedWith(kind, categoryId, subcategoryId),
+    [kind, categoryId, subcategoryId],
+  );
+  const contextName = useStore(st =>
+    subcategoryId
+      ? st.subcategories.find(x => x.id === subcategoryId)?.name
+      : categoryId
+      ? st.categories.find(c => c.id === categoryId)?.name
+      : undefined,
+  );
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [error, setError] = useState<string | null>(null);
   const selected = (all ?? []).find(p => p.id === value);
 
   const term = q.trim().toLowerCase();
-  // Most recently used first, then by name.
+  // Used with this category / sub-category first, then most recently used, then by name.
+  const withCtx = used ?? {};
   const list = (all ?? [])
     .filter(p => !term || p.name.toLowerCase().includes(term) || (p.phone ?? '').includes(term))
-    .sort((a, b) => (b.lastAt ?? '').localeCompare(a.lastAt ?? '') || a.name.localeCompare(b.name));
+    .sort(
+      (a, b) =>
+        (withCtx[b.id] ?? '').localeCompare(withCtx[a.id] ?? '') ||
+        (b.lastAt ?? '').localeCompare(a.lastAt ?? '') ||
+        a.name.localeCompare(b.name),
+    );
   const exact = (all ?? []).some(p => p.name.toLowerCase() === term);
 
   const close = () => {
@@ -116,9 +138,15 @@ export function PartyPicker({
                     <Text style={s.name} numberOfLines={1}>
                       {p.name}
                     </Text>
-                    {p.phone || p.count ? (
+                    {p.phone || p.count || withCtx[p.id] ? (
                       <Text style={s.sub} numberOfLines={1}>
-                        {[p.phone, p.count ? `${p.count} entr${p.count === 1 ? 'y' : 'ies'}` : null].filter(Boolean).join('  ·  ')}
+                        {[
+                          withCtx[p.id] && contextName ? `Used with ${contextName}` : null,
+                          p.phone,
+                          p.count ? `${p.count} entr${p.count === 1 ? 'y' : 'ies'}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join('  ·  ')}
                       </Text>
                     ) : null}
                   </View>

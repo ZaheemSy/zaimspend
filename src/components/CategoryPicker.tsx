@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, matches, SearchBar, styles as ui } from './ui';
 import { Icon, CATEGORY_ICON_KEYS } from './Icon';
+import { SlidingTabs } from './SlidingTabs';
 import { addCategory, addSubcategory, categoryRecency, EntryType } from '../db/repo';
 import { dataChanged, useLiveQuery, usePickableCategories, useStore } from '../store/useStore';
 import { colors, radius, CATEGORY_COLORS } from '../theme';
@@ -110,21 +111,20 @@ function Sheet({
               <Icon name="x" size={22} color={colors.sub} />
             </Pressable>
           </View>
-          <View style={s.tabs}>
-            {(
+          <SlidingTabs
+            tabs={
               [
                 { k: 'choose', label: 'Choose', icon: 'search' },
                 { k: 'add', label: addLabel, icon: 'plus' },
               ] as const
-            ).map(t => (
-              <Pressable key={t.k} onPress={() => onTab(t.k)} style={[s.tab, tab === t.k && s.tabOn]}>
-                <Icon name={t.icon} size={15} color={tab === t.k ? colors.primary : colors.sub} />
-                <Text style={[s.tabText, tab === t.k && { color: colors.text }]} numberOfLines={1}>
-                  {t.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+            }
+            value={tab}
+            onChange={onTab}
+            activeIconColor={colors.primary}
+            style={{ marginBottom: 12 }}
+            tabStyle={{ paddingVertical: 9 }}
+            textStyle={{ fontSize: 14 }}
+          />
           <View style={{ flex: 1 }}>{children}</View>
           <View style={[s.footer, { paddingBottom: 12 + insets.bottom }]}>
             <Button title="Cancel" kind="secondary" onPress={onCancel} style={{ flex: 1, marginRight: 8 }} />
@@ -194,12 +194,15 @@ export function CategoryPicker({
   value,
   onChange,
   walletOption,
+  noneLabel = 'None',
 }: {
   type: EntryType;
   value: string | null;
   onChange: (id: string | null, subcategoryId?: string | null) => void;
   /** Book cash out: also offer "Wallet" (money moved into the book's own wallet). */
   walletOption?: boolean;
+  /** What "no category" is called, e.g. "All categories" in a filter. */
+  noneLabel?: string;
 }) {
   const categories = usePickableCategories(type);
   const all = useStore(st => st.categories);
@@ -218,7 +221,7 @@ export function CategoryPicker({
   const [saving, setSaving] = useState(false);
 
   const picked = value === PETTY_CATEGORY_ID ? null : all.find(c => c.id === value);
-  const pillLabel = value === PETTY_CATEGORY_ID ? 'Wallet' : picked ? picked.name : 'None';
+  const pillLabel = value === PETTY_CATEGORY_ID ? 'Wallet' : picked ? picked.name : noneLabel;
 
   const show = () => {
     setDraft(value);
@@ -297,7 +300,7 @@ export function CategoryPicker({
             <ScrollView keyboardShouldPersistTaps="handled">
               {!q ? (
                 <>
-                  <Row icon="circle-help" color={colors.sub} name="None" selected={draft === null} onPress={() => setDraft(null)} />
+                  <Row icon="circle-help" color={colors.sub} name={noneLabel} selected={draft === null} onPress={() => setDraft(null)} />
                   {walletOption ? (
                     <Row
                       icon="wallet"
@@ -391,10 +394,13 @@ export function SubcategoryPicker({
   categoryId,
   value,
   onChange,
+  noneLabel = 'None',
 }: {
   categoryId: string;
   value: string | null;
   onChange: (id: string | null) => void;
+  /** What "no sub-category" is called, e.g. "All sub-categories" in a filter. */
+  noneLabel?: string;
 }) {
   const all = useStore(st => st.subcategories);
   const category = useStore(st => st.categories.find(c => c.id === categoryId));
@@ -452,7 +458,7 @@ export function SubcategoryPicker({
 
   return (
     <View>
-      <Pill label={picked ? picked.name : 'None'} color={color} empty={!picked} onPress={show} />
+      <Pill label={picked ? picked.name : noneLabel} color={color} empty={!picked} onPress={show} />
       <Sheet
         visible={open}
         title={`${category?.name ?? ''} sub-category`}
@@ -470,7 +476,7 @@ export function SubcategoryPicker({
           <>
             <SearchBar value={q} onChange={setQ} placeholder="Search sub-categories" style={{ marginBottom: 8 }} />
             <ScrollView keyboardShouldPersistTaps="handled">
-              {!q ? <Row icon="circle-help" color={colors.sub} name="None" selected={draft === null} onPress={() => setDraft(null)} /> : null}
+              {!q ? <Row icon="circle-help" color={colors.sub} name={noneLabel} selected={draft === null} onPress={() => setDraft(null)} /> : null}
               {list.map(x => (
                 <Row key={x.id} icon={category?.icon} color={color} name={x.name} selected={draft === x.id} onPress={() => setDraft(x.id)} />
               ))}
@@ -541,10 +547,6 @@ const s = StyleSheet.create({
   },
   head: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   title: { flex: 1, fontSize: 19, fontWeight: '900', color: colors.text },
-  tabs: { flexDirection: 'row', backgroundColor: '#F4ECE4', borderRadius: radius.pill, padding: 4, marginBottom: 12 },
-  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 9, borderRadius: radius.pill },
-  tabOn: { backgroundColor: colors.card },
-  tabText: { fontSize: 14, fontWeight: '700', color: colors.sub, marginLeft: 6 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -98,7 +98,8 @@ Main ideas:
 - `BooksScreen` (all books, floating **+** → `BookForm`), `PettyListScreen` (all independent Perse, stack screen `PettyList`),
   `LedgerScreen` (`Book` / `Petty`: one book or Perse with entries + by-category view), `EntryScreen` / `QuickEntryScreen`
   (both use `components/EntryForm.tsx`).
-- `ManagersScreen` → `CategoriesScreen` (tap a category to edit it and its sub-categories), `PartiesScreen` (`Parties` list,
+- `ManagersScreen` → `CategoriesScreen` (tap a category to edit it and its sub-categories), `PartiesScreen` (`Parties` list with period pills, sort pills (Most spent / A–Z / Recent), a category + sub-category filter
+  and a total line: `listParties(kind, filter)`;
   `Party` detail with totals + entries, `PartyForm` add/edit/delete) for kind `firm` | `person`.
 - Kanks: `KanksScreen` (totals, I gave / I took, search, filters), `KankPersonScreen` (open loans with Mark paid / Part paid,
   settled, history, Share reminder), `KankTxnScreen` (loan or payment form; "Oldest first" or "Choose loans"),
@@ -117,6 +118,17 @@ Main ideas:
   and the website line `splash_url.png` (www.zaheem.is-a.dev). Native splash = background + website at the bottom only (no logo, Android 12+ uses the empty icon `drawable/splash_empty.xml`; `splash_icon` is no longer used):
   `res/drawable/splash_background.xml`, themes in `res/values/styles.xml` and `res/values-v31/styles.xml` (Android 12+ system
   splash, website as `windowSplashScreenBrandingImage`), then the JS **animated splash** `components/AnimatedSplash.tsx` (Lottie, `lottie-react-native`, file `src/assets/lottie/zaimspend_logo_reveal.json`, same background + website line) plays once over the app and fades out when it has finished and the database is open. Resource changes need a rebuild.
+- **Charts** (`ChartsScreen`, Home banner **Charts** button next to Logs): Cash out / Cash in + period pills, donut
+  (`components/Donut.tsx`, react-native-svg) + list. Levels (one screen each, breadcrumb jumps back): categories →
+  one category (sub-categories, then firms and people of its entries with no sub-category) → one sub-category (firms,
+  people) → one firm / person (entries). Firms and people are separate lists (an entry can have both); "No …" rows keep
+  totals adding up. Data: `listChartEntries` (repo, money counted once: book "Wallet" lines skipped, wallet spends minus
+  returns) + `src/charts/group.ts`. Period pills shared in `utils/period.ts`.
+- `Screen` (ui.tsx) adds bottom room for the keyboard and scrolls the focused field above it: the app is edge-to-edge
+  (SDK 36), so Android does not resize the window. `PartyPicker` lists the firms / people already used with the entry's
+  category / sub-category first (`partiesUsedWith`): restaurant names go in **Firm**, not a third category level.
+- Every tab bar / switch uses `components/SlidingTabs.tsx` (highlight slides to the tapped tab; light look = white on beige,
+  filled look = give each tab a `color`). The bottom `TabBar` pill slides too. New tab bars should use it.
 - Shared `SearchBar` + `matches()` in `components/ui.tsx` (Books, Perse, Categories, Kanks, Firms/People lists).
 - Colours/spacing in `src/theme.ts` (orange brand, green = cash in, red = cash out, purple = Kanks).
 

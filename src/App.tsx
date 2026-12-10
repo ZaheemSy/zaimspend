@@ -43,6 +43,7 @@ import { KankTxnScreen } from './screens/KankTxnScreen';
 import { KankExtrasScreen } from './screens/KankExtrasScreen';
 import { MonthBooksScreen, MonthsScreen } from './screens/MonthsScreen';
 import { LogsScreen } from './screens/LogsScreen';
+import { ChartsScreen } from './screens/ChartsScreen';
 import { RemindersScreen } from './screens/RemindersScreen';
 import { ReminderFormScreen } from './screens/ReminderFormScreen';
 import { syncReminderAlarms } from './reminders/alarms';
@@ -292,6 +293,7 @@ export default function App() {
             <Stack.Screen name="Party" component={PartyScreen} />
             <Stack.Screen name="PartyForm" component={PartyFormScreen} />
             <Stack.Screen name="Book" component={BookScreen} options={{ title: 'Book' }} />
+            <Stack.Screen name="Charts" component={ChartsScreen} options={{ title: 'Charts' }} />
             <Stack.Screen name="Months" component={MonthsScreen} options={{ title: 'Months' }} />
             <Stack.Screen name="MonthBooks" component={MonthBooksScreen} options={{ title: 'Month' }} />
             <Stack.Screen

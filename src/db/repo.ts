@@ -1444,3 +1444,50 @@ export async function listEntriesFor(field: 'person_id' | 'firm_id', id: string)
   );
   return rows.map(r => ({ ...toEntry(r), ledgerName: r.ledger_name ?? '' }));
 }
+
+// ---------- Charts ----------
+
+/** An entry counted in Charts, with its signed amount (a wallet return is negative: it takes off its spend). */
+export interface ChartEntry extends Entry {
+  value: number;
+  ledgerName: string;
+}
+
+/**
+ * Entries that are real spending (type 'out') or real income (type 'in') in [from, to), counting money once:
+ *  - cash out = book cash outs (not the linked "Wallet" lines: that money is counted when it is spent from the
+ *    wallet) + wallet spends, minus money returned on them;
+ *  - cash in = book cash ins (not the linked "Wallet" lines of cash removed from a book's wallet).
+ * Wallet cash added / removed and the bank are never counted.
+ */
+export async function listChartEntries(type: EntryType, range: { from?: string; to?: string } = {}): Promise<ChartEntry[]> {
+  const conds: string[] = [
+    type === 'out'
+      ? `((e.ledger_kind = 'book' AND e.type = 'out' AND e.link_id IS NULL)
+          OR (e.ledger_kind = 'petty' AND e.type = 'out' AND e.source IS NULL)
+          OR (e.ledger_kind = 'petty' AND e.type = 'in' AND e.source = 'return'))`
+      : `(e.ledger_kind = 'book' AND e.type = 'in' AND e.link_id IS NULL)`,
+  ];
+  const params: any[] = [];
+  if (range.from) {
+    conds.push('e.at >= ?');
+    params.push(range.from);
+  }
+  if (range.to) {
+    conds.push('e.at < ?');
+    params.push(range.to);
+  }
+  const rows = await query(
+    `SELECT ${ENTRY_COLUMNS}, COALESCE(b.name, p.name) AS ledger_name
+     FROM entries e ${ENTRY_JOINS}
+     LEFT JOIN books b ON e.ledger_kind = 'book' AND b.id = e.ledger_id
+     LEFT JOIN petty_wallets p ON e.ledger_kind = 'petty' AND p.id = e.ledger_id
+     WHERE ${conds.join(' AND ')}
+     ORDER BY e.at DESC`,
+    params,
+  );
+  return rows.map(r => {
+    const e = toEntry(r);
+    return { ...e, ledgerName: r.ledger_name ?? '', value: e.source === 'return' ? -e.amount : e.amount };
+  });
+}

@@ -28,6 +28,17 @@ export type RootStackParamList = {
   MonthBooks: { ym: string };
   /** Everything that happened: added / edited / deleted / returned. kanks: Kanks logs only (else everything but Kanks). */
   Logs: { kanks?: boolean } | undefined;
+  /** Charts: categories → one category → one sub-category → one firm / person (entries). 'none' = entries without it. */
+  Charts:
+    | {
+        type?: 'in' | 'out';
+        period?: import('../utils/period').Period;
+        categoryId?: string;
+        subcategoryId?: string;
+        firmId?: string;
+        personId?: string;
+      }
+    | undefined;
   /** Payment reminders (loan, bill, rent…) with alarms. */
   Reminders: undefined;
   ReminderForm: { id?: string } | undefined;
