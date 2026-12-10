@@ -64,12 +64,12 @@ export function SettingsScreen() {
       <SectionTitle>Widget</SectionTitle>
       <Card>
         <Text style={{ color: colors.sub, lineHeight: 20 }}>
-          Long-press your home screen, open Widgets, choose ZaimSpend and drop it on any page. It shows the book or wallet
+          Long-press your home screen, open Widgets, choose Spendox and drop it on any page. It shows the book or wallet
           you used last for a quick entry.
         </Text>
       </Card>
 
-      <Text style={{ color: colors.faint, textAlign: 'center', marginTop: 16 }}>ZaimSpend v2.0  ·  data stays on this phone</Text>
+      <Text style={{ color: colors.faint, textAlign: 'center', marginTop: 16 }}>Spendox v2.0  ·  data stays on this phone</Text>
     </Screen>
   );
 }

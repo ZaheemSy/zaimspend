@@ -50,13 +50,13 @@ export function parseBackup(text: string): BackupPayload {
   try {
     obj = JSON.parse(text);
   } catch {
-    throw new Error('This file is not a valid ZaimSpend backup (not JSON).');
+    throw new Error('This file is not a valid Spendox backup (not JSON).');
   }
   if (!obj || obj.app !== 'zaimspend' || !obj.data) {
-    throw new Error('This file is not a ZaimSpend backup.');
+    throw new Error('This file is not a Spendox backup.');
   }
   if (typeof obj.format !== 'number' || obj.format > BACKUP_FORMAT) {
-    throw new Error('This backup was made by a newer version of ZaimSpend. Please update the app first.');
+    throw new Error('This backup was made by a newer version of Spendox. Please update the app first.');
   }
   const d = obj.data;
   const keys = obj.format === 1 ? ['categories', 'topups', 'expenses'] : ['categories', 'books', 'petty_wallets', 'entries', 'bank_txns'];

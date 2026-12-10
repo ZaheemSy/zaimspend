@@ -84,7 +84,7 @@ export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
   };
 
   const share = (file: BackupFileInfo) => {
-    ZaimNative.shareFile(file.uri, 'Share ZaimSpend backup').catch(e =>
+    ZaimNative.shareFile(file.uri, 'Share Spendox backup').catch(e =>
       Alert.alert('Could not share', e?.message ?? String(e)),
     );
   };
@@ -183,7 +183,7 @@ export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
               <Text style={[s.path, { marginLeft: 8, flex: 1 }]}>{folder.path}</Text>
             </View>
             <Text style={s.p}>
-              This folder is outside the app, so it stays on your phone even if you uninstall ZaimSpend.
+              This folder is outside the app, so it stays on your phone even if you uninstall Spendox.
             </Text>
             <Button title="Change folder" kind="ghost" onPress={chooseFolder} />
           </>
@@ -207,7 +207,7 @@ export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
         <Text style={s.h}>Back up now</Text>
         <Text style={s.p}>
           Saves everything (books, wallets, Kanks, reminders, categories) as one .json file. Send it on WhatsApp and open it on
-          another phone with ZaimSpend to get an exact copy.
+          another phone with Spendox to get an exact copy.
         </Text>
         {lastBackup ? <Text style={s.small}>Last backup: {formatDateTime(lastBackup)}</Text> : null}
         <Button title="Back up now" onPress={doBackup} loading={busy === 'backup'} />
@@ -244,7 +244,7 @@ export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
       <SectionTitle>Got a backup from WhatsApp?</SectionTitle>
       <Card>
         <Text style={s.p}>
-          Tap the .json file in WhatsApp and choose “Open with ZaimSpend”, or save it to your phone and pick it here.
+          Tap the .json file in WhatsApp and choose “Open with Spendox”, or save it to your phone and pick it here.
         </Text>
         <Button
           title="Restore from a file…"

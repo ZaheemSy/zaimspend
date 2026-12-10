@@ -1,4 +1,4 @@
-/** Zaimspend brand: logo orange + crown yellow, navy from the illustration. */
+/** Spendox brand: logo orange + crown yellow, navy from the illustration. */
 export const colors = {
   bg: '#FFF9F4',
   card: '#FFFFFF',

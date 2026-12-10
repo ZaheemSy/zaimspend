@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="zaim_widget_label">ZaimSpend · Quick add</string>
+    <string name="zaim_widget_label">Spendox · Quick add</string>
     <string name="zaim_widget_description">See wallet left and add an expense in one tap</string>
 </resources>

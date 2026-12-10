@@ -126,7 +126,7 @@ class Writer {
 }
 
 function drawHeader(w: Writer, d: ReportDoc) {
-  w.text('ZaimSpend', M, w.y - 10, 9, { bold: true, color: C.brand });
+  w.text('Spendox', M, w.y - 10, 9, { bold: true, color: C.brand });
   const gen = `Generated ${ddmmyyyy(d.generatedAt)}`;
   w.text(gen, A4.w - M - w.width(gen, 8), w.y - 10, 8, { color: C.sub });
   w.y -= 30;
@@ -242,8 +242,8 @@ export async function buildPdf(d: ReportDoc): Promise<Uint8Array> {
     p.drawText(w.clean(d.title), { x: M, y: M - 14, size: 7.5, font: w.font, color: C.sub });
   });
   w.doc.setTitle(d.title);
-  w.doc.setCreator('ZaimSpend');
-  w.doc.setProducer('ZaimSpend');
+  w.doc.setCreator('Spendox');
+  w.doc.setProducer('Spendox');
   return w.doc.save();
 }
 

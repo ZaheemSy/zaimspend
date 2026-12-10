@@ -77,7 +77,7 @@ const theme = {
 };
 
 function HeaderLogo() {
-  return <Image source={require('./assets/logo.png')} style={{ width: 150, height: 50 }} resizeMode="contain" />;
+  return <Image source={require('./assets/spendox-logo.png')} style={{ height: 30, aspectRatio: 900 / 176 }} resizeMode="contain" />;
 }
 
 /** A pill in the Home header (Reminders, Kanks). */
@@ -187,7 +187,7 @@ async function checkActivation() {
   navigationRef.reset({ index: 0, routes: [{ name: 'Activation', params: { ended: state === 'ended' } }] });
 }
 
-/** Handles "Open with ZaimSpend" on a backup .json (from WhatsApp, Files…). */
+/** Handles "Open with Spendox" on a backup .json (from WhatsApp, Files…). */
 function useIncomingBackupFiles(ready: boolean) {
   useEffect(() => {
     if (!ready) return;

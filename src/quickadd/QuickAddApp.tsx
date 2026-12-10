@@ -57,7 +57,7 @@ export default function QuickAddApp(props: { amount?: string }) {
           ) : !active ? (
             <View style={s.saved}>
               <Icon name="lock" size={40} color={colors.primary} />
-              <Text style={s.savedText}>Open ZaimSpend and enter your activation code first.</Text>
+              <Text style={s.savedText}>Open Spendox and enter your activation code first.</Text>
             </View>
           ) : saved ? (
             <View style={s.saved}>

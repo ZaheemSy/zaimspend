@@ -32,7 +32,7 @@ export function ActivationScreen({ navigation, route }: RootScreenProps<'Activat
 
   return (
     <View style={s.screen}>
-      <Image source={require('../assets/logo.png')} style={s.logo} resizeMode="contain" />
+      <Image source={require('../assets/spendox-logo.png')} style={s.logo} resizeMode="contain" />
       <View style={s.badge}>
         <Icon name="lock" size={30} color="#FFFFFF" />
       </View>
@@ -220,7 +220,7 @@ function WrongMark() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg, padding: 20, paddingTop: 48, alignItems: 'center' },
-  logo: { width: 180, height: 60, marginBottom: 24 },
+  logo: { height: 38, aspectRatio: 900 / 176, marginBottom: 24 },
   badge: {
     width: 64,
     height: 64,

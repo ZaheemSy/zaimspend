@@ -34,7 +34,7 @@ interface ZaimNativeSpec {
   /** false if no app on the phone can open this type. */
   openUri(uri: string, mimeType: string): Promise<boolean>;
   deleteFile(uri: string): Promise<boolean>;
-  /** A .json file opened with ZaimSpend from WhatsApp / Files, if any (consumed once). */
+  /** A .json file opened with Spendox from WhatsApp / Files, if any (consumed once). */
   consumeIncomingFile(): Promise<string | null>;
   /** Closes the current activity (used by the quick-add popup). */
   closeActivity(): void;

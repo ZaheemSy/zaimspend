@@ -15,7 +15,7 @@ type Props = {
   onHidden: () => void;
 };
 
-/** Animated splash (src/assets/lottie/zaimspend_logo_reveal.json), drawn over the app; same background and website line as the native splash. */
+/** Animated splash (src/assets/lottie/spendox_logo_reveal.json), drawn over the app; same background and website line as the native splash. */
 export function AnimatedSplash({ onAnimationDone, hide, onHidden }: Props) {
   const opacity = useRef(new Animated.Value(1)).current;
   const doneRef = useRef(false);
@@ -42,7 +42,7 @@ export function AnimatedSplash({ onAnimationDone, hide, onHidden }: Props) {
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, { opacity }]} pointerEvents={hide ? 'none' : 'auto'}>
       <View style={styles.box}>
         <LottieView
-          source={require('../assets/lottie/zaimspend_logo_reveal.json')}
+          source={require('../assets/lottie/spendox_logo_reveal.json')}
           autoPlay
           loop={false}
           resizeMode="contain"

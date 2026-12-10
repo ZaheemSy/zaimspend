@@ -1,6 +1,13 @@
-# ZaimSpend: project guide
+# Spendox (was ZaimSpend): project guide
 
 Read this first. Next planned work is in **`EXPORT_PLAN.md`** (PDF / Excel reports). Read it fully before starting on reports.
+
+**Name:** the app is called **Spendox** in everything the user sees (launcher label `strings.xml` `app_name`, `app.json`
+`displayName`, widget, Settings, Backup text, PDF). Internal names stay `zaimspend` / `ZaimSpend` on purpose and must not
+be renamed: package `com.zaimspend` (else no update over old installs), `app.json` `name` / `getMainComponentName`, deep
+link scheme `zaimspend://`, DB file, backup folder `zaimspend-backup`, backup marker `app: 'zaimspend'`, activation hash prefix.
+Logo: `src/assets/spendox-logo.png` (transparent copy made from `Spendox Logo with Yellow Crown.png`, which has a black
+background). Splash animation: `src/assets/lottie/spendox_logo_reveal.json`.
 
 ## What the app is
 
@@ -117,7 +124,7 @@ Main ideas:
   adaptive background layer, purple mirrored out to the edges, foreground empty) into the Android `mipmap-*` icons; `make_splash.py` turns `src/assets/logo.png` (the "Zaimspend" wordmark) into `drawable-*/splash_icon.png`
   and the website line `splash_url.png` (www.zaheem.is-a.dev). Native splash = background + website at the bottom only (no logo, Android 12+ uses the empty icon `drawable/splash_empty.xml`; `splash_icon` is no longer used):
   `res/drawable/splash_background.xml`, themes in `res/values/styles.xml` and `res/values-v31/styles.xml` (Android 12+ system
-  splash, website as `windowSplashScreenBrandingImage`), then the JS **animated splash** `components/AnimatedSplash.tsx` (Lottie, `lottie-react-native`, file `src/assets/lottie/zaimspend_logo_reveal.json`, same background + website line) plays once over the app and fades out when it has finished and the database is open. Resource changes need a rebuild.
+  splash, website as `windowSplashScreenBrandingImage`), then the JS **animated splash** `components/AnimatedSplash.tsx` (Lottie, `lottie-react-native`, file `src/assets/lottie/spendox_logo_reveal.json`, same background + website line) plays once over the app and fades out when it has finished and the database is open. Resource changes need a rebuild.
 - **Charts** (`ChartsScreen`, Home banner **Charts** button next to Logs): Cash out / Cash in + period pills, donut
   (`components/Donut.tsx`, react-native-svg) + list. Levels (one screen each, breadcrumb jumps back): categories →
   one category (sub-categories, then firms and people of its entries with no sub-category) → one sub-category (firms,

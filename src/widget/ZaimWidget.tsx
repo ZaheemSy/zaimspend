@@ -56,7 +56,7 @@ export function ZaimWidget({ data, width }: { data: ZaimWidgetData; width?: numb
       }}>
       <FlexWidget
         style={{ width: 'match_parent', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <TextWidget text={compact ? data.walletName : `ZaimSpend  ·  ${data.walletName}`} style={{ fontSize: 12, color: MINT }} />
+        <TextWidget text={compact ? data.walletName : `Spendox  ·  ${data.walletName}`} style={{ fontSize: 12, color: MINT }} />
       </FlexWidget>
 
       <FlexWidget style={{ flexDirection: 'column' }}>
