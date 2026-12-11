@@ -107,9 +107,9 @@ const s = StyleSheet.create({
   },
   // A box with a real size, the picture fills it (contain keeps its shape). An Image placed only by
   // top / bottom got no height on Android when the page first opened.
-  art: { position: 'absolute', right: 8, top: 6, bottom: 6, width: '38%' },
+  art: { position: 'absolute', right: 6, bottom: 6, width: '30%', height: '78%' },
   artImg: { width: '100%', height: '100%' },
-  balance: { width: '58%', borderRadius: 18, overflow: 'hidden', padding: 12, paddingBottom: 9 },
+  balance: { width: '66%', borderRadius: 18, overflow: 'hidden', padding: 12, paddingBottom: 9 },
   labelRow: { flexDirection: 'row', alignItems: 'center' },
   label: { flexShrink: 1, color: DARK, fontSize: 12, fontWeight: '800', marginLeft: 6 },
   amount: { color: DARK, fontSize: 25, fontWeight: '900', marginTop: 2, marginBottom: 7 },

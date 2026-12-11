@@ -1,6 +1,6 @@
 # Spendox (was ZaimSpend): project guide
 
-Read this first. Next planned work is in **`EXPORT_PLAN.md`** (PDF / Excel reports). Read it fully before starting on reports.
+Read this first, and **`SHORTCUTS.md`** (the user's message shortcuts: `>>>>`, `>>`, `-??`, `[[]]`). Next planned work is in **`EXPORT_PLAN.md`** (PDF / Excel reports). Read it fully before starting on reports.
 
 **Name:** the app is called **Spendox** in everything the user sees (launcher label `strings.xml` `app_name`, `app.json`
 `displayName`, widget, Settings, Backup text, PDF). Internal names stay `zaimspend` / `ZaimSpend` on purpose and must not

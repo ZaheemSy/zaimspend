@@ -36,7 +36,7 @@ export function NewBookModal({
     }
   }
 
-  const lift = useKeyboardLift();
+  const lift = useKeyboardLift(visible);
 
   const save = async () => {
     if (!name.trim()) return setError('Give the book a name');

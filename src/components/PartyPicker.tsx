@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ensureParty, listParties, partiesUsedWith, PARTY_LABEL, PartyKind } from '../db/parties';
 import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
 import { Icon } from './Icon';
@@ -39,7 +39,7 @@ export function PartyPicker({
   );
   const [open, setOpen] = useState(false);
   // Keeps the sheet (and the name being typed) above the keyboard on phones where the pop-up does not shrink.
-  const lift = useKeyboardLift();
+  const lift = useKeyboardLift(open);
   const [q, setQ] = useState('');
   const [error, setError] = useState<string | null>(null);
   const selected = (all ?? []).find(p => p.id === value);
@@ -78,7 +78,12 @@ export function PartyPicker({
 
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} style={s.field}>
+      <Pressable
+        onPress={() => {
+          Keyboard.dismiss();
+          setOpen(true);
+        }}
+        style={s.field}>
         <Icon name={L.icon} size={18} color={selected ? colors.text : colors.faint} />
         <Text style={[s.fieldText, !selected && { color: colors.faint }]} numberOfLines={1}>
           {selected ? selected.name : `${L.one} (optional)`}

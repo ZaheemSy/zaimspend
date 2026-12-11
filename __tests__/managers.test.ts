@@ -91,6 +91,24 @@ test('managers are in the backup', async () => {
   expect((await repo.listSubcategories()).map(s => s.name)).toContain('Cafe');
 });
 
+test('backup file keeps new categories, sub-categories, people and firms, even unused ones', async () => {
+  const cat = await repo.addCategory({ name: 'Pets', icon: 'tag', color: '#123456', kind: 'out' });
+  const sub = await repo.addSubcategory(cat.id, 'Vet');
+  const personId = await parties.createParty('person', { name: 'Omar', phone: '555', note: 'neighbour' });
+  const firmId = await parties.createParty('firm', { name: 'Pet Shop' });
+  // Through text, like the real backup file.
+  const file = JSON.parse(JSON.stringify(await repo.exportAll()));
+  await repo.replaceAll({ ...file, categories: [], subcategories: [], kank_people: [], firms: [], entries: [], kank_txns: [], kank_allocs: [] });
+  expect((await repo.listCategories()).find(c => c.id === cat.id)).toBeUndefined();
+  await repo.replaceAll(file);
+  const c = (await repo.listCategories()).find(x => x.id === cat.id)!;
+  expect([c.name, c.color, c.kind]).toEqual(['Pets', '#123456', 'out']);
+  expect((await repo.listSubcategories()).find(s => s.id === sub.id)?.categoryId).toBe(cat.id);
+  const omar = (await parties.listParties('person')).find(p => p.id === personId)!;
+  expect([omar.name, omar.phone, omar.note]).toEqual(['Omar', '555', 'neighbour']);
+  expect((await parties.listParties('firm')).map(f => f.id)).toContain(firmId);
+});
+
 test('categoryRecency: newly added and recently used come first', async () => {
   const gym = await repo.addCategory({ name: 'Gym recency', kind: 'out' });
   const fee = await repo.addSubcategory(gym.id, 'Monthly fee');

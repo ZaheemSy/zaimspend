@@ -75,18 +75,18 @@ export function KanksScreen({ navigation }: RootScreenProps<'Kanks'>) {
       <View style={s.hero}>
         <View style={s.heroCol}>
           <View style={s.heroLabelRow}>
-            <Icon name="arrow-down-left" size={15} color="#FFFFFFCC" />
+            <Icon name="arrow-down-left" size={15} color={colors.cashIn} />
             <Text style={s.heroLabel}>To get</Text>
           </View>
-          <Text style={s.heroAmount}>{formatMoney(toGet, currency)}</Text>
+          <Text style={s.heroAmount} numberOfLines={1} adjustsFontSizeToFit>{formatMoney(toGet, currency)}</Text>
         </View>
         <View style={s.heroDivider} />
         <View style={s.heroCol}>
           <View style={s.heroLabelRow}>
-            <Icon name="arrow-up-right" size={15} color="#FFFFFFCC" />
+            <Icon name="arrow-up-right" size={15} color={colors.cashOut} />
             <Text style={s.heroLabel}>To give</Text>
           </View>
-          <Text style={s.heroAmount}>{formatMoney(toGive, currency)}</Text>
+          <Text style={s.heroAmount} numberOfLines={1} adjustsFontSizeToFit>{formatMoney(toGive, currency)}</Text>
         </View>
       </View>
 
@@ -248,7 +248,7 @@ function PersonCard({ p, currency, onPress }: { p: KankPersonSummary; currency: 
 const s = StyleSheet.create({
   hero: {
     flexDirection: 'row',
-    backgroundColor: colors.purple,
+    backgroundColor: '#FEF3CB', // same cream yellow as the Home card
     borderRadius: radius.lg,
     paddingVertical: 20,
     paddingHorizontal: 16,
@@ -256,10 +256,10 @@ const s = StyleSheet.create({
     ...shadow,
   },
   heroCol: { flex: 1 },
-  heroDivider: { width: StyleSheet.hairlineWidth, backgroundColor: '#FFFFFF55', marginHorizontal: 14 },
+  heroDivider: { width: StyleSheet.hairlineWidth, backgroundColor: '#D9C78A', marginHorizontal: 14 },
   heroLabelRow: { flexDirection: 'row', alignItems: 'center' },
-  heroLabel: { color: '#FFFFFFCC', fontSize: 13, fontWeight: '700', marginLeft: 5 },
-  heroAmount: { color: '#FFFFFF', fontSize: 21, fontWeight: '900', marginTop: 6 },
+  heroLabel: { color: colors.sub, fontSize: 13, fontWeight: '700', marginLeft: 5 },
+  heroAmount: { color: colors.text, fontSize: 21, fontWeight: '900', marginTop: 6 },
   actions: { flexDirection: 'row', marginHorizontal: -5, marginBottom: 6 },
   action: {
     flex: 1,

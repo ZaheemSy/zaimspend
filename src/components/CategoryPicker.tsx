@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, matches, SearchBar, styles as ui } from './ui';
 import { Icon, CATEGORY_ICON_KEYS } from './Icon';
@@ -100,13 +100,13 @@ function Sheet({
   const insets = useSafeAreaInsets();
   // No KeyboardAvoidingView (it made the sheet shake where Android already shrinks the pop-up). Where it does not
   // (newer phones), lift the sheet by the part of the keyboard that covers it.
-  const lift = useKeyboardLift();
+  const lift = useKeyboardLift(visible);
   const lifted = lift.padding > 0;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
       <View style={{ flex: 1, paddingBottom: lift.padding }} onLayout={lift.onLayout}>
         <Pressable style={[s.overlay, lifted && { flex: 0, minHeight: 40 }]} onPress={onCancel} />
-        <View style={[s.sheet, lifted && { height: undefined, flex: 1 }]}>
+        <View style={[s.sheet, lifted && { height: undefined, flex: 1, minHeight: 300 }]}>
           <View style={s.head}>
             <Text style={s.title} numberOfLines={1}>
               {title}
@@ -233,6 +233,7 @@ export function CategoryPicker({
     setTab('choose');
     setQ('');
     resetForm();
+    Keyboard.dismiss();
     setOpen(true);
   };
   const resetForm = (prefill = '') => {
@@ -427,6 +428,7 @@ export function SubcategoryPicker({
     setName('');
     setError(null);
     setSaving(false);
+    Keyboard.dismiss();
     setOpen(true);
   };
   const close = () => setOpen(false);

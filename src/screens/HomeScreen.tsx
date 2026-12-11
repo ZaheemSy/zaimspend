@@ -359,7 +359,7 @@ const s = StyleSheet.create({
     ...shadow,
   },
   bannerText: {
-    width: '52%',
+    width: '64%',
     padding: 18,
     paddingRight: 4,
     justifyContent: 'center',
@@ -391,7 +391,7 @@ const s = StyleSheet.create({
     color: colors.text,
     marginRight: 4,
   },
-  bannerArt: { position: 'absolute', right: 0, bottom: 0, width: '50%', height: undefined, aspectRatio: 760 / 547 },
+  bannerArt: { position: 'absolute', right: 0, bottom: 0, width: '36%', height: undefined, aspectRatio: 760 / 547 },
   tiles: { flexDirection: 'row', marginBottom: 14, marginHorizontal: -3 },
   tile: {
     flex: 1,

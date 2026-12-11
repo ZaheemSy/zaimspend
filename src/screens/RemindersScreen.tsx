@@ -513,8 +513,8 @@ const s = StyleSheet.create({
     ...shadow,
   },
   // 42% wide keeps the picture shorter than the card (min 178), so the hair is never cut off at the top.
-  heroArt: { position: 'absolute', right: 4, bottom: 0, width: '42%', maxHeight: 166, height: undefined, aspectRatio: 640 / 564 },
-  heroText: { width: '56%', paddingVertical: 16, paddingLeft: 18 },
+  heroArt: { position: 'absolute', right: 4, bottom: 0, width: '34%', maxHeight: 140, height: undefined, aspectRatio: 640 / 564 },
+  heroText: { width: '64%', paddingVertical: 16, paddingLeft: 18 },
   heroTitle: { fontSize: 19, fontWeight: '900', color: colors.text, lineHeight: 23 },
   heroLabel: { fontSize: 12, fontWeight: '700', color: colors.sub, marginTop: 10 },
   heroValue: { fontSize: 22, fontWeight: '900', color: colors.primary, marginTop: 1 },
