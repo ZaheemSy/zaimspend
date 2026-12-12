@@ -8,6 +8,7 @@ import { Icon } from '../components/Icon';
 import { colors, radius } from '../theme';
 import { formatMoney } from '../utils/money';
 import type { RootScreenProps } from '../navigation/types';
+import { PinButton } from '../components/PinButton';
 
 /** Go Dutch: your groups (open first, then settled) and New group. */
 export function GoDutchScreen({ navigation }: RootScreenProps<'GoDutch'>) {
@@ -17,14 +18,17 @@ export function GoDutchScreen({ navigation }: RootScreenProps<'GoDutch'>) {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <Pressable
-          onPress={() => navigation.navigate('Logs', { dutch: true })}
-          hitSlop={8}
-          accessibilityLabel="Go Dutch log"
-          style={({ pressed }) => [s.logPill, pressed && { opacity: 0.75 }]}>
-          <Icon name="history" size={16} color={colors.pink} strokeWidth={2.4} />
-          <Text style={s.logText}>Log</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ marginRight: 18 }}><PinButton name="GoDutch" params={undefined} /></View>
+          <Pressable
+            onPress={() => navigation.navigate('Logs', { dutch: true })}
+            hitSlop={8}
+            accessibilityLabel="Go Dutch log"
+            style={({ pressed }) => [s.logPill, pressed && { opacity: 0.75 }]}>
+            <Icon name="history" size={16} color={colors.pink} strokeWidth={2.4} />
+            <Text style={s.logText}>Log</Text>
+          </Pressable>
+        </View>
       ),
     });
   }, [navigation]);

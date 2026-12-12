@@ -130,6 +130,21 @@ Main ideas:
   **Fair rounding**: `splitAmounts` / `allocate` give leftover fils to the largest remainders (tie: payer, then list order);
   group-split expenses are allocated on the running total oldest-first (`groupPartsAll`), so each person's total share is
   within 1 fil of exact (one expense's "your part" may differ by a fil). Accent colour pink. Tests: `__tests__/dutch.test.ts`.
+- **Tasks** (v17, `src/db/tasks.ts`, pure tree helpers `src/tasks/tree.ts`): to-do lists. `task_groups` (name, colour) →
+  `tasks` (`parent_id` = parent task, any depth; no FK on it on purpose, deletes are recursive in code). Status `open` / `done`
+  (check: green tick + strike) / `cancelled` (cross: red ✗, struck, grey); `struck` (strike only) and `highlight` (yellow) are
+  separate marks. Checking / crossing a parent also closes its open subtasks; reopening changes only that task. Closed tasks
+  sort below open ones (`byOrder`), no drag-reorder, no due dates. Deleting a task with subtasks / a group with tasks warns
+  first. Not in Logs; in the backup. Screens: `TasksScreen` (group cards with progress, ⋮ Rename / colour · Delete, FAB **+**),
+  `TaskGroupScreen` (Add task, rows indented 22 per level up to 6 then "›", tap row / ⋮ → `TaskMenu` in
+  `components/TaskSheets.tsx`, collapse pill "closed/kids"). The title box saves on Enter. Android does not draw a
+  `line-through` added after the first render, so the row's `Text` gets `key={strike ? 'struck' : 'plain'}`.
+  Tests: `__tests__/tasks.test.ts`.
+- **Pin** (`src/pin.ts`, `components/PinButton.tsx`): pin icon at the top of viewing pages (`PINNABLE` stack routes get it via
+  `screenOptions` in App.tsx; custom headers add `<PinButton>`; tabs Managers / Bank via `TabPin`). One pin, saved in meta
+  `pinned_page` (`{name, params}`, device only, not in backup). On a **fresh start** only (not resume, not when opened by a
+  link) `startPin()` sets `NavigationContainer initialState` = Tabs + the page, so Back goes Home; a pin whose book / group /
+  person… no longer exists is cleared. Settings > **Start page** shows "Opens on: …" (tap to unpin).
 - **Activation** (`src/activation.ts`, `ActivationScreen`): 5-character code on first launch. Codes are kept only as
   `codeHash()` values in `CODES` (never write a code in plain text). `meta.activation_seen` (device only) keeps the latest
   time seen, so setting the clock back does not revive an ended trial. When a code has ended, the Activation page offers
@@ -140,7 +155,7 @@ Main ideas:
 
 - Bottom tabs (custom `src/components/TabBar.tsx`, raised **+ Add** in the middle): **Home · Managers · (Add) · Bank · Settings**.
 - Home (`HomeScreen.tsx`): banner (bank balance → Bank tab, total of all wallets → Wallet list, **Logs** button, picture), tiles row 1 **Cash in · Cash out · Books · Wallet**,
-  row 2 **Reminders** (red badge = late / due today) **· Dues · Go Dutch** (`GoDutchScreen`, empty "Coming soon" page for a bill-splitting feature) **· Dummy** (placeholder for a feature to come, does nothing).
+  row 2 **Reminders** (red badge = late / due today) **· Dues · Go Dutch** (`GoDutchScreen`) **· Tasks** (`TasksScreen`, was the Dummy tile).
   Home header: logo, and on the right `HeaderClock` (pills: time · day · date, updates each minute). The Reminders / Kanks header pills were moved into the tiles. Row 1 (Cash in / Cash out open `BookCashModal`:
   no books → "Create at least one book"; else `EntryForm pickBook`: book first from `BookPicker` (10 most recent as pills +
   "All books" search list, nothing picked by default), then amount, category, sub-category, person, firm, notes),
@@ -188,8 +203,8 @@ Main ideas:
 
 ## Data layer (`src/db`)
 
-- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 16`**.
-  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`, v9 `logs` (+ `backfillLogs` for older data / backups without logs), v10 `reminders`, v11 Perse → Wallet names, v12 reminder pay columns, v13 `unlinkWalletsFromBank` (independent wallets' bank links undone; also runs after a restore), v14 Go Dutch tables (`dutch_groups`, `dutch_members`, `dutch_expenses`, `dutch_splits`, `dutch_payments`), v15 Go Dutch group split columns, v16 Go Dutch `covered_by`.
+- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 17`**.
+  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`, v9 `logs` (+ `backfillLogs` for older data / backups without logs), v10 `reminders`, v11 Perse → Wallet names, v12 reminder pay columns, v13 `unlinkWalletsFromBank` (independent wallets' bank links undone; also runs after a restore), v14 Go Dutch tables (`dutch_groups`, `dutch_members`, `dutch_expenses`, `dutch_splits`, `dutch_payments`), v15 Go Dutch group split columns, v16 Go Dutch `covered_by`, v17 Tasks tables (`task_groups`, `tasks`).
   To change the schema: bump the version and add an `if (current < N)` step (use `CREATE … IF NOT EXISTS` / `addColumnIfMissing`).
 - `repo.ts`: books, Perse, bank, categories, sub-categories, entries (`ENTRY_SELECT` joins category/sub/person/firm names),
   dashboard queries, backup export/replace. `listEntriesFor('firm_id' | 'person_id', id)`.
@@ -204,7 +219,7 @@ Main ideas:
 - Type check: `npx tsc --noEmit -p .`
 - Lint: `npx eslint src`. Inline-style **warnings** are normal in this codebase; only errors matter.
 - Tests: `npx jest`. Data tests run against real in-memory SQLite (`node:sqlite` mock at the top of each test file):
-  `__tests__/ledger.test.ts`, `migration.test.ts`, `kanks.test.ts`, `managers.test.ts`, `dutch.test.ts`. Add tests for new data logic.
+  `__tests__/ledger.test.ts`, `migration.test.ts`, `kanks.test.ts`, `managers.test.ts`, `dutch.test.ts`, `tasks.test.ts`. Add tests for new data logic.
   `__tests__/App.test.tsx` **fails to run because of an old Jest setup problem** (not caused by recent work); ignore it unless asked.
 - Native module (`ZaimNativeModule.kt`) also has `writeCacheFile`, `writeReportFile`, `shareUri`, `openUri`, `renderPdfPages` (FileProvider
   `${applicationId}.files`, `res/xml/zaim_file_paths.xml`).

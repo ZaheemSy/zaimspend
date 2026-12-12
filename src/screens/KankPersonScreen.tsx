@@ -18,6 +18,7 @@ import { colors, radius, shadow } from '../theme';
 import { formatMoney, plainCurrency } from '../utils/money';
 import { formatDate } from '../utils/date';
 import type { RootScreenProps } from '../navigation/types';
+import { PinButton } from '../components/PinButton';
 
 /** What each kind of entry is called, from my point of view. */
 export const KANK_LABEL = {
@@ -40,6 +41,7 @@ export function KankPersonScreen({ route, navigation }: RootScreenProps<'KankPer
       title: '',
       headerRight: () => (
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ marginRight: 18 }}><PinButton name="KankPerson" params={{ id }} /></View>
           {hasExtra ? (
             <Pressable
               onPress={() => navigation.navigate('KankExtras', { personId: id })}

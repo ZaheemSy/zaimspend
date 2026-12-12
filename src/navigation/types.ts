@@ -50,6 +50,10 @@ export type RootStackParamList = {
   Categories: undefined;
   Backup: { incomingUri?: string } | undefined;
   Currency: undefined;
+  /** Tasks: task groups (db/tasks.ts). */
+  Tasks: undefined;
+  /** One task group: tasks nested to any depth. */
+  TaskGroup: { id: string };
   Kanks: undefined;
   /** Go Dutch: groups sharing costs (db/dutch.ts). */
   GoDutch: undefined;

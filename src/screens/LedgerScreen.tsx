@@ -27,6 +27,7 @@ import { dayKey, formatDayHeader } from '../utils/date';
 import type { RootScreenProps, RootStackParamList } from '../navigation/types';
 import { PurseView } from './PurseScreen';
 import { ymLabel, ymRange } from '../utils/month';
+import { PinButton } from '../components/PinButton';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type View_ = 'entries' | 'categories';
@@ -360,6 +361,7 @@ export function BookScreen({ route, navigation }: RootScreenProps<'Book'>) {
       title: info?.name ?? 'Book',
       headerRight: () => (
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ marginRight: 18 }}><PinButton name="Book" params={month ? { id, month } : { id }} /></View>
           <Pressable
             onPress={() =>
               navigation.navigate('Report', { ledger: { kind: 'book', id } })
@@ -380,7 +382,7 @@ export function BookScreen({ route, navigation }: RootScreenProps<'Book'>) {
         </View>
       ),
     });
-  }, [navigation, info?.name, id]);
+  }, [navigation, info?.name, id, month]);
   return (
     <LedgerView
       ledger={{ kind: 'book', id }}
@@ -399,6 +401,7 @@ export function PettyScreen({ route, navigation }: RootScreenProps<'Petty'>) {
       title: info?.name ?? 'Wallet',
       headerRight: () => (
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ marginRight: 18 }}><PinButton name="Petty" params={{ id }} /></View>
           <Pressable
             onPress={() =>
               navigation.navigate('Report', { ledger: { kind: 'petty', id } })

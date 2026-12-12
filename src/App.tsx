@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AppState, Image, StatusBar, View } from 'react-native';
+import { AppState, Image, Linking, StatusBar, View } from 'react-native';
 import { Text } from './components/AppText';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
@@ -51,6 +51,10 @@ import { DutchSplitScreen } from './screens/DutchSplitScreen';
 import { DutchShareScreen } from './screens/DutchShareScreen';
 import { RemindersScreen } from './screens/RemindersScreen';
 import { CurrencyScreen } from './screens/CurrencyScreen';
+import { TasksScreen } from './screens/TasksScreen';
+import { TaskGroupScreen } from './screens/TaskGroupScreen';
+import { PinButton } from './components/PinButton';
+import { Pin, PINNABLE, startPin } from './pin';
 import { ReminderFormScreen } from './screens/ReminderFormScreen';
 import { syncReminderAlarms } from './reminders/alarms';
 import { AnimatedSplash } from './components/AnimatedSplash';
@@ -84,6 +88,14 @@ function HeaderLogo() {
   return <Image source={require('./assets/spendox-logo.png')} style={{ height: 30, aspectRatio: 900 / 176 }} resizeMode="contain" />;
 }
 
+function TabPin({ screen }: { screen: string }) {
+  return (
+    <View style={{ marginRight: 12 }}>
+      <PinButton name="Tabs" params={{ screen }} />
+    </View>
+  );
+}
+
 function Tabs() {
   return (
     <Tab.Navigator
@@ -99,8 +111,12 @@ function Tabs() {
         component={HomeScreen}
         options={{ headerTitle: () => <HeaderLogo />, headerRight: () => <HeaderClock /> }}
       />
-      <Tab.Screen name="Managers" component={ManagersScreen} />
-      <Tab.Screen name="Bank" component={BankScreen} options={{ title: 'Bank account' }} />
+      <Tab.Screen name="Managers" component={ManagersScreen} options={{ headerRight: () => <TabPin screen="Managers" /> }} />
+      <Tab.Screen
+        name="Bank"
+        component={BankScreen}
+        options={{ title: 'Bank account', headerRight: () => <TabPin screen="Bank" /> }}
+      />
       <Tab.Screen name="Settings" component={SettingsScreen} />
     </Tab.Navigator>
   );
@@ -158,13 +174,17 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [animDone, setAnimDone] = useState(false);
   const [splashGone, setSplashGone] = useState(false);
+  const [pinned, setPinned] = useState<Pin | null>(null);
 
   useEffect(() => {
     initDb()
       .then(() => syncAllKankExtras())
       .then(() => useStore.getState().reload())
       .then(() => activationState())
-      .then(state => {
+      .then(async state => {
+        // A pinned page opens at a fresh start, unless the app was opened by a link (quick add, widget…).
+        const url = await Linking.getInitialURL().catch(() => null);
+        if (state === 'active' && !url) setPinned(await startPin().catch(() => null));
         setActivation(state);
         setReady(true);
         updateWidget().catch(() => {});
@@ -199,16 +219,27 @@ export default function App() {
         <NavigationContainer
           ref={navigationRef}
           linking={activation === 'active' ? linking : undefined}
+          initialState={
+            pinned
+              ? pinned.name === 'Tabs'
+                ? { routes: [{ name: 'Tabs', params: pinned.params }] }
+                : { index: 1, routes: [{ name: 'Tabs' }, { name: pinned.name, params: pinned.params }] }
+              : undefined
+          }
           theme={theme}>
           <Stack.Navigator
             initialRouteName={activation === 'active' ? 'Tabs' : 'Activation'}
-            screenOptions={{
+            screenOptions={({ route }) => ({
               headerTitleStyle: { fontWeight: '800' },
               headerStyle: { backgroundColor: colors.bg },
               headerShadowVisible: false,
               headerTintColor: colors.text,
               contentStyle: { backgroundColor: colors.bg },
-            }}>
+              // 📌 on viewing pages; pages with their own header buttons add <PinButton> themselves.
+              headerRight: PINNABLE.has(route.name)
+                ? () => <PinButton name={route.name as Pin['name']} params={route.params} />
+                : undefined,
+            })}>
             <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
             <Stack.Screen
               name="Activation"
@@ -246,6 +277,8 @@ export default function App() {
             <Stack.Screen name="Categories" component={CategoriesScreen} options={{ title: 'Categories' }} />
             <Stack.Screen name="Backup" component={BackupScreen} options={{ title: 'Backup & restore' }} />
             <Stack.Screen name="Currency" component={CurrencyScreen} options={{ title: 'Currency' }} />
+            <Stack.Screen name="Tasks" component={TasksScreen} options={{ title: 'Tasks' }} />
+            <Stack.Screen name="TaskGroup" component={TaskGroupScreen} options={{ title: 'Tasks' }} />
             <Stack.Screen name="Kanks" component={KanksScreen} options={{ title: 'Dues' }} />
             <Stack.Screen name="Report" component={ReportScreen} options={{ title: 'Report' }} />
             <Stack.Screen name="KanksReport" component={KanksReportScreen} options={{ title: 'Dues report' }} />

@@ -1140,6 +1140,8 @@ export interface DataSnapshot {
   dutch_expenses?: any[];
   dutch_splits?: any[];
   dutch_payments?: any[];
+  task_groups?: any[];
+  tasks?: any[];
 }
 
 const COLUMNS = {
@@ -1215,6 +1217,21 @@ const COLUMNS = {
   dutch_expenses: ['id', 'group_id', 'title', 'amount', 'paid_by', 'mode', 'use_group', 'at', 'created_at', 'updated_at'],
   dutch_splits: ['id', 'expense_id', 'member_id', 'value', 'amount', 'covered_by'],
   dutch_payments: ['id', 'group_id', 'from_member', 'to_member', 'amount', 'at', 'created_at'],
+  task_groups: ['id', 'name', 'color', 'sort_order', 'created_at', 'updated_at'],
+  tasks: [
+    'id',
+    'group_id',
+    'parent_id',
+    'title',
+    'note',
+    'status',
+    'struck',
+    'highlight',
+    'sort_order',
+    'done_at',
+    'created_at',
+    'updated_at',
+  ],
 } as const;
 
 type TableName = keyof typeof COLUMNS;
@@ -1238,6 +1255,8 @@ const TABLES: TableName[] = [
   'dutch_expenses',
   'dutch_splits',
   'dutch_payments',
+  'task_groups',
+  'tasks',
 ];
 const META_KEYS = ['quick_ledger', 'currency_country'];
 

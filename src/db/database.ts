@@ -9,7 +9,7 @@ export interface Executor {
 
 type Db = ReturnType<typeof open>;
 
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 export const DB_NAME = 'zaimspend.sqlite';
 
 /** The single bank account (for now). Books post their cash in / cash out to it. */
@@ -209,7 +209,39 @@ const SCHEMA_V9_LOGS = [
  *   dutch_members.person_id -> kank_people (the shared People list); NULL for "Me" (is_me = 1) or a person since deleted
  *   (name keeps a copy). Balances are never stored: they are worked out from expenses, splits and payments.
  */
-export const SCHEMA_V14_DUTCH = [
+export /**
+ * v17: Tasks (db/tasks.ts). task_groups = the lists on the Tasks page; tasks nest to any depth through parent_id
+ * (NULL = top level). status 'open' | 'done' | 'cancelled'; struck / highlight are separate 0/1 marks.
+ * parent_id has no foreign key on purpose (a restore inserts rows in any order); tasks.ts deletes subtasks itself.
+ */
+const SCHEMA_V17_TASKS = [
+  `CREATE TABLE IF NOT EXISTS task_groups (
+     id TEXT PRIMARY KEY NOT NULL,
+     name TEXT NOT NULL,
+     color TEXT,
+     sort_order INTEGER NOT NULL DEFAULT 0,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS tasks (
+     id TEXT PRIMARY KEY NOT NULL,
+     group_id TEXT NOT NULL REFERENCES task_groups(id) ON DELETE CASCADE,
+     parent_id TEXT,
+     title TEXT NOT NULL,
+     note TEXT,
+     status TEXT NOT NULL DEFAULT 'open',
+     struck INTEGER NOT NULL DEFAULT 0,
+     highlight INTEGER NOT NULL DEFAULT 0,
+     sort_order INTEGER NOT NULL DEFAULT 0,
+     done_at TEXT,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  'CREATE INDEX IF NOT EXISTS idx_tasks_group ON tasks(group_id)',
+  'CREATE INDEX IF NOT EXISTS idx_tasks_parent ON tasks(parent_id)',
+];
+
+const SCHEMA_V14_DUTCH = [
   `CREATE TABLE IF NOT EXISTS dutch_groups (
      id TEXT PRIMARY KEY NOT NULL,
      name TEXT NOT NULL,
@@ -581,6 +613,12 @@ async function migrate() {
     await transaction(async tx => {
       await addColumnIfMissing(tx, 'dutch_members', 'covered_by', 'TEXT');
       await addColumnIfMissing(tx, 'dutch_splits', 'covered_by', 'TEXT');
+    });
+  }
+  if (current < 17) {
+    // v17: Tasks (groups of to-do lists, tasks nested to any depth).
+    await transaction(async tx => {
+      for (const sql of SCHEMA_V17_TASKS) await tx.execute(sql);
     });
   }
   if (current < SCHEMA_VERSION) {

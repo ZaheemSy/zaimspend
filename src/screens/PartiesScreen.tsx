@@ -15,6 +15,7 @@ import { formatMoney } from '../utils/money';
 import { formatDate } from '../utils/date';
 import { Period, PERIODS, periodRange } from '../utils/period';
 import type { RootScreenProps } from '../navigation/types';
+import { PinButton } from '../components/PinButton';
 
 type Sort = 'spent' | 'name' | 'recent';
 
@@ -192,9 +193,12 @@ export function PartyScreen({ route, navigation }: RootScreenProps<'Party'>) {
     navigation.setOptions({
       title: p?.name ?? PARTY_LABEL[kind].one,
       headerRight: () => (
-        <Pressable onPress={() => navigation.navigate('PartyForm', { kind, id })} hitSlop={10} accessibilityLabel="Edit">
-          <Icon name="pencil" size={20} color={colors.text} />
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ marginRight: 18 }}><PinButton name="Party" params={{ kind, id }} /></View>
+          <Pressable onPress={() => navigation.navigate('PartyForm', { kind, id })} hitSlop={10} accessibilityLabel="Edit">
+            <Icon name="pencil" size={20} color={colors.text} />
+          </Pressable>
+        </View>
       ),
     });
   }, [navigation, kind, id, p?.name]);

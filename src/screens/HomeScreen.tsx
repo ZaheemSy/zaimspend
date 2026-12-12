@@ -167,8 +167,7 @@ export function HomeScreen() {
           onPress={() => nav.navigate('Kanks')}
         />
         <Tile label="Go Dutch" icon="split" color={colors.pink} bg={colors.pinkSoft} onPress={() => nav.navigate('GoDutch')} />
-        {/* Place for a feature still to come. */}
-        <Tile label="Dummy" icon="sparkles" color={colors.bank} bg={colors.bankSoft} onPress={() => {}} />
+        <Tile label="Tasks" icon="list-checks" color={colors.teal} bg={colors.tealSoft} onPress={() => nav.navigate('Tasks')} />
       </View>
 
       {/* This month */}

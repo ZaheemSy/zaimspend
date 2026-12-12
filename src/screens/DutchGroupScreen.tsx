@@ -11,6 +11,7 @@ import { formatMoney } from '../utils/money';
 import { formatDate } from '../utils/date';
 import { cleanCovers, formatPercent, resolvePercents, sharesFromCovers } from '../dutch/calc';
 import type { RootScreenProps } from '../navigation/types';
+import { PinButton } from '../components/PinButton';
 
 type Tab = 'expenses' | 'summary' | 'settle';
 
@@ -28,6 +29,7 @@ export function DutchGroupScreen({ navigation, route }: RootScreenProps<'DutchGr
       title: g?.name ?? 'Group',
       headerRight: () => (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20 }}>
+          <PinButton name="DutchGroup" params={{ id }} />
           <Pressable onPress={() => navigation.navigate('DutchShare', { groupId: id })} hitSlop={10} accessibilityLabel="Share report">
             <Icon name="share" size={21} color={colors.pink} />
           </Pressable>

@@ -4,7 +4,8 @@ import { Text } from '../components/AppText';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { getBank, renameBank } from '../db/repo';
-import { dataChanged, useStore } from '../store/useStore';
+import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
+import { getPin, pinLabel, setPin } from '../pin';
 import { Button, Card, Field, ListRow, Screen, SectionTitle } from '../components/ui';
 import { colors } from '../theme';
 import { currencySign } from '../utils/money';
@@ -14,6 +15,10 @@ import type { RootStackParamList } from '../navigation/types';
 export function SettingsScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const currency = useStore(s => s.currency);
+  const pinName = useLiveQuery(async () => {
+    const p = await getPin();
+    return p ? await pinLabel(p) : null;
+  }, []);
   const [bankName, setBankName] = useState('');
   const [savedBankName, setSavedBankName] = useState('');
 
@@ -57,6 +62,23 @@ export function SettingsScreen() {
           title={`Currency  ·  ${currencySign(currency)}`}
           subtitle={`${currencyName(currency)} (${currency}). Change the sign, by country or currency`}
           onPress={() => nav.navigate('Currency')}
+        />
+      </View>
+
+      <SectionTitle>Start page</SectionTitle>
+      <View style={{ borderRadius: 14, overflow: 'hidden' }}>
+        <ListRow
+          icon="pin"
+          title={pinName ? `Opens on: ${pinName}` : 'Opens on: Home'}
+          subtitle={pinName ? 'Tap to unpin and open on Home again' : 'Tap the pin at the top of a page to open the app there'}
+          onPress={
+            pinName
+              ? async () => {
+                  await setPin(null);
+                  await dataChanged();
+                }
+              : undefined
+          }
         />
       </View>
 

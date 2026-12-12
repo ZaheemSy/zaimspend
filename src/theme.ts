@@ -30,6 +30,8 @@ export const colors = {
   blueSoft: '#E6F0FC',
   pink: '#E0457B',
   pinkSoft: '#FDE9F0',
+  teal: '#0E9F9A',
+  tealSoft: '#E0F5F4',
 };
 
 export const radius = { sm: 12, md: 16, lg: 22, pill: 999 };

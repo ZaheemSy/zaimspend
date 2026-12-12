@@ -9,6 +9,7 @@ import { colors, radius, shadow } from '../theme';
 import { formatMoney } from '../utils/money';
 import { formatDate } from '../utils/date';
 import type { RootScreenProps } from '../navigation/types';
+import { PinButton } from '../components/PinButton';
 
 type Filter = 'all' | 'get' | 'give' | 'settled';
 
@@ -23,6 +24,7 @@ export function KanksScreen({ navigation }: RootScreenProps<'Kanks'>) {
     navigation.setOptions({
       headerRight: () => (
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ marginRight: 18 }}><PinButton name="Kanks" params={undefined} /></View>
           <Pressable
             onPress={() => navigation.navigate('Logs', { kanks: true })}
             hitSlop={8}

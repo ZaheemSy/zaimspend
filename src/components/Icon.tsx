@@ -1,6 +1,14 @@
 import React from 'react';
 import {
   AlarmClock,
+  CircleX,
+  EllipsisVertical,
+  CornerDownRight,
+  Highlighter,
+  Strikethrough,
+  PinOff,
+  Pin,
+  ListChecks,
   Globe,
   ArrowDownAZ,
   ArrowDownLeft,
@@ -150,6 +158,14 @@ const ICONS: Record<string, LucideIcon> = {
   'hand-coins': HandCoins,
   history: History,
   globe: Globe,
+  'circle-x': CircleX,
+  'more-vertical': EllipsisVertical,
+  'corner-down-right': CornerDownRight,
+  highlighter: Highlighter,
+  strikethrough: Strikethrough,
+  'pin-off': PinOff,
+  pin: Pin,
+  'list-checks': ListChecks,
   'hard-drive': HardDrive,
   'heart-pulse': HeartPulse,
   house: House,
@@ -243,12 +259,15 @@ export function Icon({
   size = 20,
   color = colors.text,
   strokeWidth = 2,
+  fill,
 }: {
   name: string;
   size?: number;
   color?: string;
   strokeWidth?: number;
+  /** Fill colour for a solid look (e.g. a pinned pin). */
+  fill?: string;
 }) {
   const C = ICONS[name] ?? Tag;
-  return <C size={size} color={color} strokeWidth={strokeWidth} />;
+  return <C size={size} color={color} strokeWidth={strokeWidth} {...(fill ? { fill } : {})} />;
 }
