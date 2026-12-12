@@ -56,7 +56,7 @@ Main ideas:
   the last day of short months, `start_day` keeps the anchor). JS builds every alarm (`buildAlarms`) and hands the full list
   to native AlarmManager (`setReminderAlarms`); it is re-sent from `dataChanged()`, app start and app resume, and restored
   after reboot (`ReminderBootReceiver`). Permissions: POST_NOTIFICATIONS, SCHEDULE_EXACT_ALARM (banner with **Allow** if off).
-  UI: Home header pill **Reminders** (red badge = late / due today) next to **Kanks** → `RemindersScreen` (hero image
+  UI: Home tile **Reminders** (red badge = late / due today) → `RemindersScreen` (hero image
   `assets/reminder-hero.png`, 7-day strip, chips All · Late · This week · Later · Paid, cards with countdown badge) and
   `ReminderFormScreen` (`TimeField`, preview of next alarms). **Paid** opens `PayModal`: amount, date, record in Book (cash out)
   / Wallet (spend) / Kanks (payment back, `dir` borrowed) / Don't record; `payReminder` records then marks
@@ -65,7 +65,8 @@ Main ideas:
 - **Categories** (cash in / cash out, default + custom, can be hidden) with optional **sub-categories**.
 - **Managers** (bottom tab): Categories, **Firms**, **People**. Entries can optionally have a sub-category, a person and a firm.
   Typing a new person/firm name while adding an entry saves it into the manager straight away.
-- **Kanks**: money lent to / borrowed from people (opened from the **Kanks** button top-right of Home).
+- **Kanks**: money lent to / borrowed from people. **The UI calls it "Dues"** (titles, Home tile, logs, reports, errors);
+  code, files, tables, route names (`Kanks`, `KankPerson`…) still say `kank` / `Kanks`: never rename those. Below, "Kanks" = Dues.
   Loans (`dir` = `lent`: they owe me, `borrowed`: I owe them) and payments. A payment can be linked to particular loans
   (`kank_allocs`); any unlinked part pays the **oldest open loans first** (computed at read time in `computeSide`).
   "Mark paid" records a payment for exactly what is left on one loan.
@@ -94,13 +95,15 @@ Main ideas:
 ## Screens (navigation in `src/App.tsx`, params in `src/navigation/types.ts`)
 
 - Bottom tabs (custom `src/components/TabBar.tsx`, raised **+ Add** in the middle): **Home · Managers · (Add) · Bank · Settings**.
-- Home (`HomeScreen.tsx`): banner (bank balance → Bank tab, total of all wallets → Wallet list, **Logs** button, picture), tiles **Cash in · Cash out · Books · Perse** (Cash in / Cash out open `BookCashModal`:
+- Home (`HomeScreen.tsx`): banner (bank balance → Bank tab, total of all wallets → Wallet list, **Logs** button, picture), tiles row 1 **Cash in · Cash out · Books · Wallet**,
+  row 2 **Reminders** (red badge = late / due today) **· Dues · Go Dutch** (`GoDutchScreen`, empty "Coming soon" page for a bill-splitting feature) **· Dummy** (placeholder for a feature to come, does nothing).
+  Home header: logo, and on the right `HeaderClock` (pills: time · day · date, updates each minute). The Reminders / Kanks header pills were moved into the tiles. Row 1 (Cash in / Cash out open `BookCashModal`:
   no books → "Create at least one book"; else `EntryForm pickBook`: book first from `BookPicker` (10 most recent as pills +
   "All books" search list, nothing picked by default), then amount, category, sub-category, person, firm, notes),
   This month card = `MonthCard` (all books, this month); its month pill opens `MonthsScreen` (last 5 months, From / To month
   picker) → `MonthBooks` (that month's books, `booksInPeriod`) → `Book` with `month` param (entries / totals of that month only,
   "Nov 2026 ✕" pill clears it). Month helpers in `utils/month.ts` ('YYYY-MM', local time). This month card, the **one most recently used book**
-  and the **one Perse money was last added to** (`byRecent` in repo), recent transactions. Header right: **Kanks** button.
+  and the **one Perse money was last added to** (`byRecent` in repo), recent transactions.
   (No "Spending categories" strip, no "New book +" / "See all" links: removed on purpose.)
 - `BooksScreen` (all books, floating **+** → `BookForm`), `PettyListScreen` (all independent Perse, stack screen `PettyList`),
   `LedgerScreen` (`Book` / `Petty`: one book or Perse with entries + by-category view), `EntryScreen` / `QuickEntryScreen`

@@ -212,8 +212,8 @@ export const LOG_WHAT_LABEL: Record<LogWhat, string> = {
   deposit: 'Bank deposit',
   withdraw: 'Bank withdrawal',
   opening: 'Opening balance',
-  loan: 'Kanks loan',
-  payment: 'Kanks payment',
+  loan: 'Dues loan',
+  payment: 'Dues payment',
   book: 'Book',
   perse: 'Wallet',
 };

@@ -160,7 +160,7 @@ export function PartiesScreen({ route, navigation }: RootScreenProps<'Parties'>)
 function Row({ p, currency, onPress }: { p: PartySummary; currency: string; onPress: () => void }) {
   const bits = [
     p.count ? `${p.count} entr${p.count === 1 ? 'y' : 'ies'}` : 'No entries yet',
-    p.kankCount ? 'in Kanks' : null,
+    p.kankCount ? 'in Dues' : null,
     p.lastAt ? `last ${formatDate(p.lastAt)}` : null,
   ].filter(Boolean);
   return (
@@ -240,7 +240,7 @@ export function PartyScreen({ route, navigation }: RootScreenProps<'Party'>) {
       />
       {kind === 'person' && p.kankCount ? (
         <Button
-          title="Open in Kanks"
+          title="Open in Dues"
           icon="hand-coins"
           kind="secondary"
           onPress={() => navigation.navigate('KankPerson', { id })}
@@ -320,7 +320,7 @@ export function PartyFormScreen({ route, navigation }: RootScreenProps<'PartyFor
     if (!id || !existing) return;
     const lines = [
       existing.count ? `Its ${existing.count} entr${existing.count === 1 ? 'y keeps' : 'ies keep'} their amounts, without the ${L.one.toLowerCase()}.` : null,
-      existing.kankCount ? `Their ${existing.kankCount} Kanks loan/payment entr${existing.kankCount === 1 ? 'y is' : 'ies are'} deleted.` : null,
+      existing.kankCount ? `Their ${existing.kankCount} Dues loan/payment entr${existing.kankCount === 1 ? 'y is' : 'ies are'} deleted.` : null,
       'This cannot be undone.',
     ].filter(Boolean);
     Alert.alert(`Delete "${existing.name}"?`, lines.join('\n'), [

@@ -206,7 +206,7 @@ export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
       <Card>
         <Text style={s.h}>Back up now</Text>
         <Text style={s.p}>
-          Saves everything (books, wallets, Kanks, reminders, categories) as one .json file. Send it on WhatsApp and open it on
+          Saves everything (books, wallets, dues, reminders, categories) as one .json file. Send it on WhatsApp and open it on
           another phone with Spendox to get an exact copy.
         </Text>
         {lastBackup ? <Text style={s.small}>Last backup: {formatDateTime(lastBackup)}</Text> : null}

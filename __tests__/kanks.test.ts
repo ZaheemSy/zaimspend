@@ -135,7 +135,7 @@ test('a person added from Kanks is marked, even before any loan', async () => {
   const p = (await kanks.listKankPeople()).find(x => x.id === id)!;
   expect(p.inKanks).toBe(true);
   expect(p.count).toBe(0);
-  await expect(kanks.createKankPerson({ name: 'later larry' })).rejects.toThrow('already in Kanks');
+  await expect(kanks.createKankPerson({ name: 'later larry' })).rejects.toThrow('already in Dues');
 });
 
 test('adding a People-manager person in Kanks reuses them and marks them', async () => {

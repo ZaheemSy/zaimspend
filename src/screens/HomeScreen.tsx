@@ -13,6 +13,7 @@ import {
   listRecentEntries,
 } from '../db/repo';
 import { useLiveQuery, useStore } from '../store/useStore';
+import { dayStr, listReminders } from '../db/reminders';
 import { Card, Empty, Screen, SectionTitle } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { EntryRow } from '../components/EntryRow';
@@ -54,6 +55,9 @@ export function HomeScreen() {
   const month = useLiveQuery(() => booksOverview(monthStart), [monthStart]);
   const recent = useLiveQuery(() => listRecentEntries(6));
   const bank = useLiveQuery(() => getBank());
+  const reminders = useLiveQuery(() => listReminders());
+  const todayStr = dayStr(new Date());
+  const dueReminders = (reminders ?? []).filter(r => !r.doneAt && r.dueDay <= todayStr).length;
   // Cash in all wallets: independent ones + each book's own wallet.
   const walletTotal =
     (petties ?? []).reduce((t, p) => t + p.balance, 0) + (books ?? []).reduce((t, b) => t + b.pettyBalance, 0);
@@ -144,6 +148,26 @@ export function HomeScreen() {
           bg={colors.yellowSoft}
           onPress={() => nav.navigate('PettyList')}
         />
+      </View>
+      <View style={s.tiles}>
+        <Tile
+          label="Reminders"
+          icon="bell"
+          color={colors.blue}
+          bg={colors.blueSoft}
+          badge={dueReminders}
+          onPress={() => nav.navigate('Reminders')}
+        />
+        <Tile
+          label="Dues"
+          icon="hand-coins"
+          color={colors.cashIn}
+          bg={colors.cashInSoft}
+          onPress={() => nav.navigate('Kanks')}
+        />
+        <Tile label="Go Dutch" icon="split" color={colors.pink} bg={colors.pinkSoft} onPress={() => nav.navigate('GoDutch')} />
+        {/* Place for a feature still to come. */}
+        <Tile label="Dummy" icon="sparkles" color={colors.bank} bg={colors.bankSoft} onPress={() => {}} />
       </View>
 
       {/* This month */}
@@ -248,12 +272,15 @@ function Tile({
   icon,
   color,
   bg,
+  badge,
   onPress,
 }: {
   label: string;
   icon: string;
   color: string;
   bg: string;
+  /** Red count on the icon (e.g. reminders late or due today). */
+  badge?: number;
   onPress: () => void;
 }) {
   return (
@@ -267,6 +294,11 @@ function Tile({
     >
       <View style={[s.tileIcon, { backgroundColor: color }]}>
         <Icon name={icon} size={20} color="#FFFFFF" strokeWidth={2.6} />
+        {badge ? (
+          <View style={s.tileBadge}>
+            <Text style={s.tileBadgeText}>{badge > 9 ? '9+' : badge}</Text>
+          </View>
+        ) : null}
       </View>
       <Text style={s.tileText} numberOfLines={2}>
         {label}
@@ -409,6 +441,21 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 6,
   },
+  tileBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -8,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: colors.danger,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
   tileText: {
     fontSize: 12,
     fontWeight: '700',

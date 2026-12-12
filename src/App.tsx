@@ -1,14 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { AppState, Image, Pressable, StatusBar, Text, View } from 'react-native';
+import { AppState, Image, StatusBar, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
   createNavigationContainerRef,
   DefaultTheme,
   LinkingOptions,
   NavigationContainer,
-  useNavigation,
 } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { initDb } from './db/database';
@@ -44,13 +42,12 @@ import { KankExtrasScreen } from './screens/KankExtrasScreen';
 import { MonthBooksScreen, MonthsScreen } from './screens/MonthsScreen';
 import { LogsScreen } from './screens/LogsScreen';
 import { ChartsScreen } from './screens/ChartsScreen';
+import { GoDutchScreen } from './screens/GoDutchScreen';
 import { RemindersScreen } from './screens/RemindersScreen';
 import { ReminderFormScreen } from './screens/ReminderFormScreen';
 import { syncReminderAlarms } from './reminders/alarms';
-import { dayStr, listReminders } from './db/reminders';
-import { useLiveQuery } from './store/useStore';
-import { Icon } from './components/Icon';
 import { AnimatedSplash } from './components/AnimatedSplash';
+import { HeaderClock } from './components/HeaderClock';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<TabParamList>();
@@ -80,81 +77,6 @@ function HeaderLogo() {
   return <Image source={require('./assets/spendox-logo.png')} style={{ height: 30, aspectRatio: 900 / 176 }} resizeMode="contain" />;
 }
 
-/** A pill in the Home header (Reminders, Kanks). */
-function HeaderPill({
-  label,
-  icon,
-  color,
-  bg,
-  badge,
-  onPress,
-}: {
-  label: string;
-  icon: string;
-  color: string;
-  bg: string;
-  badge?: number;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityLabel={label}
-      hitSlop={6}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: bg,
-        borderRadius: 999,
-        paddingHorizontal: 11,
-        paddingVertical: 7,
-        marginLeft: 8,
-        opacity: pressed ? 0.75 : 1,
-      })}>
-      <Icon name={icon} size={16} color={color} strokeWidth={2.4} />
-      <Text style={{ color, fontWeight: '800', fontSize: 14, marginLeft: 5 }}>{label}</Text>
-      {badge ? (
-        <View
-          style={{
-            position: 'absolute',
-            top: -5,
-            right: -4,
-            minWidth: 18,
-            height: 18,
-            borderRadius: 9,
-            paddingHorizontal: 4,
-            backgroundColor: colors.danger,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
-          <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '900' }}>{badge > 9 ? '9+' : badge}</Text>
-        </View>
-      ) : null}
-    </Pressable>
-  );
-}
-
-/** Top right of Home: Reminders (badge = late or due today) and Kanks (money lent and borrowed). */
-function HomeHeaderButtons() {
-  const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const reminders = useLiveQuery(() => listReminders());
-  const todayStr = dayStr(new Date());
-  const due = (reminders ?? []).filter(r => !r.doneAt && r.dueDay <= todayStr).length;
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 14 }}>
-      <HeaderPill
-        label="Reminders"
-        icon="bell"
-        color={colors.primary}
-        bg={colors.primarySoft}
-        badge={due}
-        onPress={() => nav.navigate('Reminders')}
-      />
-      <HeaderPill label="Kanks" icon="hand-coins" color={colors.purple} bg={colors.purpleSoft} onPress={() => nav.navigate('Kanks')} />
-    </View>
-  );
-}
-
 function Tabs() {
   return (
     <Tab.Navigator
@@ -168,7 +90,7 @@ function Tabs() {
       <Tab.Screen
         name="Home"
         component={HomeScreen}
-        options={{ headerTitle: () => <HeaderLogo />, headerRight: () => <HomeHeaderButtons /> }}
+        options={{ headerTitle: () => <HeaderLogo />, headerRight: () => <HeaderClock /> }}
       />
       <Tab.Screen name="Managers" component={ManagersScreen} />
       <Tab.Screen name="Bank" component={BankScreen} options={{ title: 'Bank account' }} />
@@ -294,12 +216,13 @@ export default function App() {
             <Stack.Screen name="PartyForm" component={PartyFormScreen} />
             <Stack.Screen name="Book" component={BookScreen} options={{ title: 'Book' }} />
             <Stack.Screen name="Charts" component={ChartsScreen} options={{ title: 'Charts' }} />
+            <Stack.Screen name="GoDutch" component={GoDutchScreen} options={{ title: 'Go Dutch' }} />
             <Stack.Screen name="Months" component={MonthsScreen} options={{ title: 'Months' }} />
             <Stack.Screen name="MonthBooks" component={MonthBooksScreen} options={{ title: 'Month' }} />
             <Stack.Screen
               name="Logs"
               component={LogsScreen}
-              options={({ route }) => ({ title: route.params?.kanks ? 'Kanks log' : 'Logs' })}
+              options={({ route }) => ({ title: route.params?.kanks ? 'Dues log' : 'Logs' })}
             />
             <Stack.Screen name="Reminders" component={RemindersScreen} options={{ title: 'Reminders' }} />
             <Stack.Screen name="ReminderForm" component={ReminderFormScreen} options={{ title: 'Reminder' }} />
@@ -310,13 +233,13 @@ export default function App() {
             <Stack.Screen name="QuickEntry" component={QuickEntryScreen} options={{ title: 'Quick entry' }} />
             <Stack.Screen name="Categories" component={CategoriesScreen} options={{ title: 'Categories' }} />
             <Stack.Screen name="Backup" component={BackupScreen} options={{ title: 'Backup & restore' }} />
-            <Stack.Screen name="Kanks" component={KanksScreen} options={{ title: 'Kanks' }} />
+            <Stack.Screen name="Kanks" component={KanksScreen} options={{ title: 'Dues' }} />
             <Stack.Screen name="Report" component={ReportScreen} options={{ title: 'Report' }} />
-            <Stack.Screen name="KanksReport" component={KanksReportScreen} options={{ title: 'Kanks report' }} />
-            <Stack.Screen name="KankPerson" component={KankPersonScreen} options={{ title: 'Kanks' }} />
+            <Stack.Screen name="KanksReport" component={KanksReportScreen} options={{ title: 'Dues report' }} />
+            <Stack.Screen name="KankPerson" component={KankPersonScreen} options={{ title: 'Dues' }} />
             <Stack.Screen name="KankExtras" component={KankExtrasScreen} options={{ title: 'Extra payments' }} />
             <Stack.Screen name="KankPersonForm" component={KankPersonFormScreen} options={{ title: 'Person' }} />
-            <Stack.Screen name="KankTxn" component={KankTxnScreen} options={{ title: 'Kanks' }} />
+            <Stack.Screen name="KankTxn" component={KankTxnScreen} options={{ title: 'Dues' }} />
           </Stack.Navigator>
         </NavigationContainer>
       </SafeAreaProvider>

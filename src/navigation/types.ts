@@ -50,6 +50,8 @@ export type RootStackParamList = {
   Categories: undefined;
   Backup: { incomingUri?: string } | undefined;
   Kanks: undefined;
+  /** Go Dutch: splitting a bill with people (page is empty for now). */
+  GoDutch: undefined;
   /** Books & Perse report, optionally starting with one book / Perse / firm / person picked. */
   Report: { ledger?: LedgerRef; firmId?: string; personId?: string } | undefined;
   KanksReport: { personId?: string } | undefined;

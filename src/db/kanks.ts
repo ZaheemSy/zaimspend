@@ -271,7 +271,7 @@ export async function createKankPerson(input: { name: string; phone?: string; no
     if (existing) {
       // Already in the shared People list (e.g. added from a book entry): add them to Kanks.
       const r = await tx.execute('SELECT in_kanks FROM kank_people WHERE id = ?', [existing]);
-      if ((r.rows?.[0] as any)?.in_kanks) throw new Error(`"${name}" is already in Kanks`);
+      if ((r.rows?.[0] as any)?.in_kanks) throw new Error(`"${name}" is already in Dues`);
       await tx.execute('UPDATE kank_people SET in_kanks = 1 WHERE id = ?', [existing]);
       id = existing;
       return;
@@ -292,7 +292,7 @@ export async function updateKankPerson(id: string, input: { name: string; phone?
   const name = cleanName(input.name);
   await transaction(async tx => {
     const other = await personByName(tx, name);
-    if (other && other !== id) throw new Error(`"${name}" is already in Kanks`);
+    if (other && other !== id) throw new Error(`"${name}" is already in Dues`);
     await tx.execute('UPDATE kank_people SET name = ?, phone = ?, note = ? WHERE id = ?', [
       name,
       input.phone?.trim() || null,

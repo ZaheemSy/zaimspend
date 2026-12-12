@@ -25,7 +25,7 @@ export function KanksScreen({ navigation }: RootScreenProps<'Kanks'>) {
           <Pressable
             onPress={() => navigation.navigate('Logs', { kanks: true })}
             hitSlop={8}
-            accessibilityLabel="Kanks log"
+            accessibilityLabel="Dues log"
             style={({ pressed }) => ({
               flexDirection: 'row',
               alignItems: 'center',
@@ -140,7 +140,7 @@ export function KanksScreen({ navigation }: RootScreenProps<'Kanks'>) {
         <Card>
           <Empty
             icon="hand-coins"
-            title="No Kanks yet"
+            title="No dues yet"
             text="Note money you lend or borrow. Tap I gave or I took above, then record payments as they come back."
           />
         </Card>

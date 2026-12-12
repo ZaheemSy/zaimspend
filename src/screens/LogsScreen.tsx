@@ -127,7 +127,7 @@ export function LogsScreen({ navigation, route }: RootScreenProps<'Logs'>) {
               icon="history"
               title="No logs"
               text={q || kind !== 'all' || from || to ? 'Nothing matches. Try another search or dates.' : kanks
-                    ? 'Kanks loans, payments and changes show up here.'
+                    ? 'Dues loans, payments and changes show up here.'
                     : 'Cash in, cash out and changes show up here.'}
             />
           }
@@ -213,7 +213,7 @@ function iconOf(l: LogRow): { name: string; color: string; soft: string } {
     : { name: 'arrow-up-right', color: colors.cashOut, soft: colors.cashOutSoft };
 }
 
-const PLACE: Record<string, string> = { book: 'Book', petty: 'Wallet', bank: 'Bank', kank: 'Kanks' };
+const PLACE: Record<string, string> = { book: 'Book', petty: 'Wallet', bank: 'Bank', kank: 'Dues' };
 
 function LogLine({ log: l, currency, onPress }: { log: LogRow; currency: string; onPress: () => void }) {
   const ic = iconOf(l);

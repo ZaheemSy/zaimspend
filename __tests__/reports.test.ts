@@ -169,7 +169,7 @@ test('Kanks: summary, person statement with brought forward, Excel sheets', asyn
 
   const one = await loadKanksReport(defaultKanksOptions({ kind: 'person', personIds: [b], from: new Date('2026-11-01T00:00:00').toISOString() }), 'AED');
   const pdoc = buildKanksDoc(one);
-  expect(pdoc.title).toBe('B: Kanks statement');
+  expect(pdoc.title).toBe('B: Dues statement');
   const acc = pdoc.tables[0];
   expect(acc.rows.map(x => x[2].text)).toEqual(['Brought forward', `Payment for ${ddmmyyyy(at('2026-10-05'))} loan 100.00, ${ddmmyyyy(at('2026-10-09'))} loan 100.00`]);
   expect(acc.rows.map(x => x[5].text)).toEqual(['400.00', '200.00']);

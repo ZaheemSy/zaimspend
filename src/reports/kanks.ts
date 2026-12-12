@@ -276,8 +276,8 @@ function personTables(p: KankPersonDetail, o: KanksReportOptions, currency: stri
 }
 
 export function kanksTitle(d: KanksReportData): string {
-  if (d.opts.kind === 'person') return `${d.people[0]?.person.name ?? 'Person'}: Kanks statement`;
-  return d.opts.kind === 'full' ? 'Kanks: full report' : 'Kanks summary';
+  if (d.opts.kind === 'person') return `${d.people[0]?.person.name ?? 'Person'}: Dues statement`;
+  return d.opts.kind === 'full' ? 'Dues: full report' : 'Dues summary';
 }
 
 export function buildKanksDoc(d: KanksReportData): ReportDoc {
@@ -296,7 +296,7 @@ export function buildKanksDoc(d: KanksReportData): ReportDoc {
     generatedAt: new Date(),
     stats: stats(d),
     tables,
-    emptyText: o.overdueOnly ? 'Nobody has overdue loans.' : 'Nothing to show: no open Kanks for these options.',
+    emptyText: o.overdueOnly ? 'Nobody has overdue loans.' : 'Nothing to show: no open dues for these options.',
   };
 }
 

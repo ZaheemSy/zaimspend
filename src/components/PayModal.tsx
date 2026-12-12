@@ -16,7 +16,7 @@ import { startOfDay } from '../utils/date';
 const OPTIONS: { key: PayKind; label: string; icon: string; sub: string }[] = [
   { key: 'book', label: 'Book', icon: 'book-open', sub: 'Cash out in a book' },
   { key: 'petty', label: 'Wallet', icon: 'wallet', sub: 'Spend from a wallet' },
-  { key: 'kank', label: 'Kanks', icon: 'hand-coins', sub: 'Paying back a person' },
+  { key: 'kank', label: 'Dues', icon: 'hand-coins', sub: 'Paying back a person' },
   { key: 'none', label: "Don't record", icon: 'circle-check', sub: 'Only mark it paid' },
 ];
 
@@ -232,7 +232,7 @@ export function PayModal({
                   ))}
                 </View>
                 <Field label="Or a new person" value={newPerson} onChangeText={setNewPerson} placeholder="Name" />
-                <Text style={s.hint}>Saved in Kanks as a payment back to them (money you had borrowed).</Text>
+                <Text style={s.hint}>Saved in Dues as a payment back to them (money you had borrowed).</Text>
               </>
             ) : null}
 

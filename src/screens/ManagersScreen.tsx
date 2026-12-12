@@ -43,7 +43,7 @@ export function ManagersScreen() {
         color={colors.purple}
         bg={colors.purpleSoft}
         title="People"
-        sub={people ? `${people.length} ${people.length === 1 ? 'person' : 'people'}  ·  also used in Kanks` : ' '}
+        sub={people ? `${people.length} ${people.length === 1 ? 'person' : 'people'}  ·  also used in Dues` : ' '}
         onPress={() => nav.navigate('Parties', { kind: 'person' })}
       />
     </Screen>

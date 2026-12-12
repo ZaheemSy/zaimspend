@@ -36,7 +36,7 @@ export function KanksReportScreen({ route, navigation }: RootScreenProps<'KanksR
   const [period, setPeriod] = useState<PeriodValue>({ preset: 'all', from: null, to: null });
 
   useLayoutEffect(() => {
-    navigation.setOptions({ title: 'Kanks report' });
+    navigation.setOptions({ title: 'Dues report' });
   }, [navigation]);
 
   const opts = (): KanksReportOptions =>
@@ -80,7 +80,7 @@ export function KanksReportScreen({ route, navigation }: RootScreenProps<'KanksR
 
       <Section title={kind === 'person' ? 'Person' : 'People'}>
         {people.length === 0 ? (
-          <Text style={ui.rowSub}>No Kanks yet.</Text>
+          <Text style={ui.rowSub}>No dues yet.</Text>
         ) : kind === 'person' ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             {people.map(p => (
