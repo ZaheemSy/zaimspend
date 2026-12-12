@@ -27,7 +27,7 @@ export type RootStackParamList = {
   /** One month's books. ym = 'YYYY-MM'. */
   MonthBooks: { ym: string };
   /** Everything that happened: added / edited / deleted / returned. kanks: Kanks logs only (else everything but Kanks). */
-  Logs: { kanks?: boolean } | undefined;
+  Logs: { kanks?: boolean; dutch?: boolean } | undefined;
   /** Charts: categories → one category → one sub-category → one firm / person (entries). 'none' = entries without it. */
   Charts:
     | {
@@ -50,8 +50,11 @@ export type RootStackParamList = {
   Categories: undefined;
   Backup: { incomingUri?: string } | undefined;
   Kanks: undefined;
-  /** Go Dutch: splitting a bill with people (page is empty for now). */
+  /** Go Dutch: groups sharing costs (db/dutch.ts). */
   GoDutch: undefined;
+  DutchGroup: { id: string };
+  DutchGroupForm: { id?: string } | undefined;
+  DutchExpense: { groupId: string; id?: string };
   /** Books & Perse report, optionally starting with one book / Perse / firm / person picked. */
   Report: { ledger?: LedgerRef; firmId?: string; personId?: string } | undefined;
   KanksReport: { personId?: string } | undefined;

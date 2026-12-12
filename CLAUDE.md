@@ -86,6 +86,17 @@ Main ideas:
 - Android home-screen **widget** and a **quick-add** popup activity (`src/widget`, `src/quickadd`, native code in
   `android/app/src/main/java/com/zaimspend`).
 
+- **Go Dutch** (v14, `src/db/dutch.ts`, math in `src/dutch/calc.ts`, spec was "Go Dutch Feature Spec"): **groups** (UI word "Group",
+  any name: trip, dinner, flat) of people sharing costs. Members = "Me" (`is_me`) + people from the shared People list
+  (`kank_people`; new names are added to People; a deleted person stays as a member under the copied `name`).
+  Expense: amount, title, date, paid by one member, split between ticked members: **Equal / Percentage / Shares**
+  (percent kept as hundredths, 50% = 5000; must add to 100; shares need one > 0). Rounding leftover fils go to the payer
+  (or the first with a part). Balances are **never stored**: `getGroup` works out paid / share / balance and the fewest
+  payments (`settleUp`). **Mark as paid** saves a `dutch_payments` row (Undo deletes it) that moves balances to 0.
+  A member in an expense / payment cannot be removed. Changes nothing in bank / books / wallets / Dues.
+  Logs: `place_kind 'dutch'` (what `dutch_group` / `dutch_expense` / `dutch_payment`), left out of Home Logs; the Go Dutch page
+  **Log** pill opens `Logs { dutch: true }`. Screens: `GoDutchScreen` (groups, Open / Settled), `DutchGroupFormScreen`,
+  `DutchGroupScreen` (Expenses · Summary · Settle up), `DutchExpenseScreen`. Accent colour pink. Tests: `__tests__/dutch.test.ts`.
 - **Activation** (`src/activation.ts`, `ActivationScreen`): 5-character code on first launch. Codes are kept only as
   `codeHash()` values in `CODES` (never write a code in plain text). `meta.activation_seen` (device only) keeps the latest
   time seen, so setting the clock back does not revive an ended trial. When a code has ended, the Activation page offers
@@ -144,8 +155,8 @@ Main ideas:
 
 ## Data layer (`src/db`)
 
-- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 13`**.
-  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`, v9 `logs` (+ `backfillLogs` for older data / backups without logs), v10 `reminders`, v11 Perse → Wallet names, v12 reminder pay columns, v13 `unlinkWalletsFromBank` (independent wallets' bank links undone; also runs after a restore).
+- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 14`**.
+  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`, v9 `logs` (+ `backfillLogs` for older data / backups without logs), v10 `reminders`, v11 Perse → Wallet names, v12 reminder pay columns, v13 `unlinkWalletsFromBank` (independent wallets' bank links undone; also runs after a restore), v14 Go Dutch tables (`dutch_groups`, `dutch_members`, `dutch_expenses`, `dutch_splits`, `dutch_payments`).
   To change the schema: bump the version and add an `if (current < N)` step (use `CREATE … IF NOT EXISTS` / `addColumnIfMissing`).
 - `repo.ts`: books, Perse, bank, categories, sub-categories, entries (`ENTRY_SELECT` joins category/sub/person/firm names),
   dashboard queries, backup export/replace. `listEntriesFor('firm_id' | 'person_id', id)`.
@@ -160,7 +171,7 @@ Main ideas:
 - Type check: `npx tsc --noEmit -p .`
 - Lint: `npx eslint src`. Inline-style **warnings** are normal in this codebase; only errors matter.
 - Tests: `npx jest`. Data tests run against real in-memory SQLite (`node:sqlite` mock at the top of each test file):
-  `__tests__/ledger.test.ts`, `migration.test.ts`, `kanks.test.ts`, `managers.test.ts`. Add tests for new data logic.
+  `__tests__/ledger.test.ts`, `migration.test.ts`, `kanks.test.ts`, `managers.test.ts`, `dutch.test.ts`. Add tests for new data logic.
   `__tests__/App.test.tsx` **fails to run because of an old Jest setup problem** (not caused by recent work); ignore it unless asked.
 - Native module (`ZaimNativeModule.kt`) also has `writeCacheFile`, `writeReportFile`, `shareUri`, `openUri` (FileProvider
   `${applicationId}.files`, `res/xml/zaim_file_paths.xml`).

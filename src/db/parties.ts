@@ -192,6 +192,8 @@ export async function deleteParty(kind: PartyKind, id: string): Promise<void> {
         [id, id],
       );
       await tx.execute('DELETE FROM kank_txns WHERE person_id = ?', [id]);
+      // Go Dutch keeps them as a member under the copied name.
+      await tx.execute('UPDATE dutch_members SET person_id = NULL WHERE person_id = ?', [id]);
     }
     await tx.execute(`DELETE FROM ${TABLE[kind]} WHERE id = ?`, [id]);
   });

@@ -9,7 +9,7 @@ export interface Executor {
 
 type Db = ReturnType<typeof open>;
 
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 export const DB_NAME = 'zaimspend.sqlite';
 
 /** The single bank account (for now). Books post their cash in / cash out to it. */
@@ -202,6 +202,60 @@ const SCHEMA_V9_LOGS = [
      ref_at TEXT
    )`,
   'CREATE INDEX IF NOT EXISTS idx_logs_at ON logs(at)',
+];
+
+/**
+ * v14: Go Dutch (split shared costs in a group). See db/dutch.ts and dutch/calc.ts.
+ *   dutch_members.person_id -> kank_people (the shared People list); NULL for "Me" (is_me = 1) or a person since deleted
+ *   (name keeps a copy). Balances are never stored: they are worked out from expenses, splits and payments.
+ */
+export const SCHEMA_V14_DUTCH = [
+  `CREATE TABLE IF NOT EXISTS dutch_groups (
+     id TEXT PRIMARY KEY NOT NULL,
+     name TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS dutch_members (
+     id TEXT PRIMARY KEY NOT NULL,
+     group_id TEXT NOT NULL REFERENCES dutch_groups(id) ON DELETE CASCADE,
+     person_id TEXT,
+     name TEXT NOT NULL,
+     is_me INTEGER NOT NULL DEFAULT 0,
+     sort_order INTEGER NOT NULL DEFAULT 0,
+     created_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS dutch_expenses (
+     id TEXT PRIMARY KEY NOT NULL,
+     group_id TEXT NOT NULL REFERENCES dutch_groups(id) ON DELETE CASCADE,
+     title TEXT NOT NULL,
+     amount INTEGER NOT NULL,
+     paid_by TEXT NOT NULL,
+     mode TEXT NOT NULL,
+     at TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS dutch_splits (
+     id TEXT PRIMARY KEY NOT NULL,
+     expense_id TEXT NOT NULL REFERENCES dutch_expenses(id) ON DELETE CASCADE,
+     member_id TEXT NOT NULL,
+     value INTEGER,
+     amount INTEGER NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS dutch_payments (
+     id TEXT PRIMARY KEY NOT NULL,
+     group_id TEXT NOT NULL REFERENCES dutch_groups(id) ON DELETE CASCADE,
+     from_member TEXT NOT NULL,
+     to_member TEXT NOT NULL,
+     amount INTEGER NOT NULL,
+     at TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   )`,
+  'CREATE INDEX IF NOT EXISTS idx_dutch_members_group ON dutch_members(group_id)',
+  'CREATE INDEX IF NOT EXISTS idx_dutch_expenses_group ON dutch_expenses(group_id, at)',
+  'CREATE INDEX IF NOT EXISTS idx_dutch_splits_expense ON dutch_splits(expense_id)',
+  'CREATE INDEX IF NOT EXISTS idx_dutch_payments_group ON dutch_payments(group_id)',
 ];
 
 /** v10: payment reminders (loan, bill, rent…) with an alarm time. See db/reminders.ts. */
@@ -503,6 +557,12 @@ async function migrate() {
   }
   if (current < 13) {
     await transaction(unlinkWalletsFromBank);
+  }
+  if (current < 14) {
+    // v14: Go Dutch.
+    await transaction(async tx => {
+      for (const sql of SCHEMA_V14_DUTCH) await tx.execute(sql);
+    });
   }
   if (current < SCHEMA_VERSION) {
     await d.execute(`PRAGMA user_version = ${SCHEMA_VERSION}`);

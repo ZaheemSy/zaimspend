@@ -43,6 +43,9 @@ import { MonthBooksScreen, MonthsScreen } from './screens/MonthsScreen';
 import { LogsScreen } from './screens/LogsScreen';
 import { ChartsScreen } from './screens/ChartsScreen';
 import { GoDutchScreen } from './screens/GoDutchScreen';
+import { DutchGroupScreen } from './screens/DutchGroupScreen';
+import { DutchGroupFormScreen } from './screens/DutchGroupFormScreen';
+import { DutchExpenseScreen } from './screens/DutchExpenseScreen';
 import { RemindersScreen } from './screens/RemindersScreen';
 import { ReminderFormScreen } from './screens/ReminderFormScreen';
 import { syncReminderAlarms } from './reminders/alarms';
@@ -217,12 +220,15 @@ export default function App() {
             <Stack.Screen name="Book" component={BookScreen} options={{ title: 'Book' }} />
             <Stack.Screen name="Charts" component={ChartsScreen} options={{ title: 'Charts' }} />
             <Stack.Screen name="GoDutch" component={GoDutchScreen} options={{ title: 'Go Dutch' }} />
+            <Stack.Screen name="DutchGroup" component={DutchGroupScreen} options={{ title: 'Group' }} />
+            <Stack.Screen name="DutchGroupForm" component={DutchGroupFormScreen} options={{ title: 'New group' }} />
+            <Stack.Screen name="DutchExpense" component={DutchExpenseScreen} options={{ title: 'Add expense' }} />
             <Stack.Screen name="Months" component={MonthsScreen} options={{ title: 'Months' }} />
             <Stack.Screen name="MonthBooks" component={MonthBooksScreen} options={{ title: 'Month' }} />
             <Stack.Screen
               name="Logs"
               component={LogsScreen}
-              options={({ route }) => ({ title: route.params?.kanks ? 'Dues log' : 'Logs' })}
+              options={({ route }) => ({ title: route.params?.kanks ? 'Dues log' : route.params?.dutch ? 'Go Dutch log' : 'Logs' })}
             />
             <Stack.Screen name="Reminders" component={RemindersScreen} options={{ title: 'Reminders' }} />
             <Stack.Screen name="ReminderForm" component={ReminderFormScreen} options={{ title: 'Reminder' }} />

@@ -1134,6 +1134,12 @@ export interface DataSnapshot {
   logs?: any[];
   /** Added in schema v10. */
   reminders?: any[];
+  /** Added in schema v14 (Go Dutch). */
+  dutch_groups?: any[];
+  dutch_members?: any[];
+  dutch_expenses?: any[];
+  dutch_splits?: any[];
+  dutch_payments?: any[];
 }
 
 const COLUMNS = {
@@ -1204,6 +1210,11 @@ const COLUMNS = {
     'pay_target',
     'pay_category',
   ],
+  dutch_groups: ['id', 'name', 'created_at', 'updated_at'],
+  dutch_members: ['id', 'group_id', 'person_id', 'name', 'is_me', 'sort_order', 'created_at'],
+  dutch_expenses: ['id', 'group_id', 'title', 'amount', 'paid_by', 'mode', 'at', 'created_at', 'updated_at'],
+  dutch_splits: ['id', 'expense_id', 'member_id', 'value', 'amount'],
+  dutch_payments: ['id', 'group_id', 'from_member', 'to_member', 'amount', 'at', 'created_at'],
 } as const;
 
 type TableName = keyof typeof COLUMNS;
@@ -1222,6 +1233,11 @@ const TABLES: TableName[] = [
   'kank_allocs',
   'logs',
   'reminders',
+  'dutch_groups',
+  'dutch_members',
+  'dutch_expenses',
+  'dutch_splits',
+  'dutch_payments',
 ];
 const META_KEYS = ['quick_ledger'];
 

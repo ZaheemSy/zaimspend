@@ -22,14 +22,17 @@ export type LogWhat =
   | 'loan'
   | 'payment'
   | 'book'
-  | 'perse';
+  | 'perse'
+  | 'dutch_group'
+  | 'dutch_expense'
+  | 'dutch_payment';
 
 export interface LogRow {
   id: string;
   at: string;
   action: LogAction;
   what: LogWhat;
-  placeKind: 'book' | 'petty' | 'bank' | 'kank' | null;
+  placeKind: 'book' | 'petty' | 'bank' | 'kank' | 'dutch' | null;
   placeId: string | null;
   placeName: string | null;
   type: 'in' | 'out' | null;
@@ -157,8 +160,8 @@ export interface LogFilter {
   /** ISO times, [from, to). */
   from?: string;
   to?: string;
-  /** 'main': everything but Kanks (Home Logs). 'kanks': Kanks only. Omitted: all. */
-  scope?: 'main' | 'kanks';
+  /** 'main': everything but Kanks and Go Dutch (Home Logs). 'kanks': Kanks only. 'dutch': Go Dutch only. Omitted: all. */
+  scope?: 'main' | 'kanks' | 'dutch';
 }
 
 const toLog = (r: any): LogRow => ({
@@ -192,7 +195,8 @@ export async function listLogs(f: LogFilter = {}): Promise<LogRow[]> {
     params.push(f.to);
   }
   if (f.scope === 'kanks') where.push("place_kind = 'kank'");
-  else if (f.scope === 'main') where.push("(place_kind IS NULL OR place_kind <> 'kank')");
+  else if (f.scope === 'dutch') where.push("place_kind = 'dutch'");
+  else if (f.scope === 'main') where.push("(place_kind IS NULL OR place_kind NOT IN ('kank', 'dutch'))");
   const rows = await query(
     `SELECT * FROM logs ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY at DESC, rowid DESC LIMIT 2000`,
     params,
@@ -216,6 +220,9 @@ export const LOG_WHAT_LABEL: Record<LogWhat, string> = {
   payment: 'Dues payment',
   book: 'Book',
   perse: 'Wallet',
+  dutch_group: 'Go Dutch group',
+  dutch_expense: 'Go Dutch expense',
+  dutch_payment: 'Go Dutch payment',
 };
 
 /** Everything a search can match on one log line. */

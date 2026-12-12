@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { getBook, getEntry, getPettyWallet } from '../db/repo';
 import { getKankTxn } from '../db/kanks';
+import { getExpense, getGroup } from '../db/dutch';
 import { listLogs, LOG_WHAT_LABEL, LogRow, logSearchText } from '../db/logs';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { Chip, Empty, Loading, SearchBar } from '../components/ui';
@@ -12,7 +13,7 @@ import { formatMoney } from '../utils/money';
 import { dayKey, formatDate, formatDayHeader, formatTime, startOfDay } from '../utils/date';
 import type { RootScreenProps } from '../navigation/types';
 
-type Kind = 'all' | 'in' | 'out' | 'edited' | 'deleted' | 'returned' | 'loan' | 'payment';
+type Kind = 'all' | 'in' | 'out' | 'edited' | 'deleted' | 'returned' | 'loan' | 'payment' | 'dutch_expense' | 'dutch_payment' | 'dutch_group';
 const KINDS: { key: Kind; label: string; icon: string }[] = [
   { key: 'all', label: 'All', icon: 'layers' },
   { key: 'in', label: 'Cash in', icon: 'arrow-down-left' },
@@ -28,6 +29,14 @@ const KANK_KINDS: { key: Kind; label: string; icon: string }[] = [
   { key: 'edited', label: 'Edited', icon: 'pencil' },
   { key: 'deleted', label: 'Deleted', icon: 'trash' },
 ];
+const DUTCH_KINDS: { key: Kind; label: string; icon: string }[] = [
+  { key: 'all', label: 'All', icon: 'layers' },
+  { key: 'dutch_expense', label: 'Expenses', icon: 'receipt' },
+  { key: 'dutch_payment', label: 'Payments', icon: 'hand-coins' },
+  { key: 'dutch_group', label: 'Groups', icon: 'split' },
+  { key: 'edited', label: 'Edited', icon: 'pencil' },
+  { key: 'deleted', label: 'Deleted', icon: 'trash' },
+];
 
 const fits = (l: LogRow, k: Kind) =>
   k === 'all' ||
@@ -37,7 +46,8 @@ const fits = (l: LogRow, k: Kind) =>
   (k === 'deleted' && l.action === 'deleted') ||
   (k === 'returned' && l.what === 'returned') ||
   (k === 'loan' && l.what === 'loan') ||
-  (k === 'payment' && l.what === 'payment');
+  (k === 'payment' && l.what === 'payment') ||
+  ((k === 'dutch_expense' || k === 'dutch_payment' || k === 'dutch_group') && l.what === k);
 
 type Item = { key: string; head: string } | { key: string; log: LogRow };
 
@@ -45,6 +55,8 @@ type Item = { key: string; head: string } | { key: string; log: LogRow };
 export function LogsScreen({ navigation, route }: RootScreenProps<'Logs'>) {
   // Home shows everything but Kanks; the Kanks page shows Kanks only.
   const kanks = !!route.params?.kanks;
+  // Go Dutch page: Go Dutch only.
+  const dutch = !!route.params?.dutch;
   const currency = useStore(s => s.currency);
   const [from, setFrom] = useState<Date | null>(null);
   const [to, setTo] = useState<Date | null>(null);
@@ -55,7 +67,7 @@ export function LogsScreen({ navigation, route }: RootScreenProps<'Logs'>) {
   const fromISO = from ? startOfDay(from).toISOString() : undefined;
   // To is the whole day: up to the start of the next day.
   const toISO = to ? new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1).toISOString() : undefined;
-  const logs = useLiveQuery(() => listLogs({ from: fromISO, to: toISO, scope: kanks ? 'kanks' : 'main' }), [fromISO, toISO, kanks]);
+  const logs = useLiveQuery(() => listLogs({ from: fromISO, to: toISO, scope: kanks ? 'kanks' : dutch ? 'dutch' : 'main' }), [fromISO, toISO, kanks, dutch]);
 
   const items = useMemo(() => {
     if (!logs) return null;
@@ -76,7 +88,12 @@ export function LogsScreen({ navigation, route }: RootScreenProps<'Logs'>) {
 
   const open = async (l: LogRow) => {
     if (l.action === 'deleted' || !l.refId) return;
-    if (l.placeKind === 'kank') {
+    if (l.placeKind === 'dutch') {
+      if (l.what === 'dutch_payment' || !l.placeId) return;
+      if (l.what === 'dutch_expense' && l.placeId && (await getExpense(l.refId))) {
+        navigation.navigate('DutchExpense', { groupId: l.placeId, id: l.refId });
+      } else if (await getGroup(l.placeId)) navigation.navigate('DutchGroup', { id: l.placeId });
+    } else if (l.placeKind === 'kank') {
       if (await getKankTxn(l.refId)) navigation.navigate('KankTxn', { id: l.refId });
     } else if (l.what === 'book') {
       if (await getBook(l.refId)) navigation.navigate('Book', { id: l.refId });
@@ -96,9 +113,9 @@ export function LogsScreen({ navigation, route }: RootScreenProps<'Logs'>) {
         <Icon name="chevron-right" size={18} color={colors.faint} />
         <DayButton label="To" value={to} onPress={() => setPicking('to')} onClear={() => setTo(null)} />
       </View>
-      <SearchBar value={q} onChange={setQ} placeholder={kanks ? 'Search person, note, amount' : 'Search book, wallet, category, note, amount'} style={{ marginTop: 10 }} />
+      <SearchBar value={q} onChange={setQ} placeholder={kanks ? 'Search person, note, amount' : dutch ? 'Search group, expense, person, amount' : 'Search book, wallet, category, note, amount'} style={{ marginTop: 10 }} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }} keyboardShouldPersistTaps="handled">
-        {(kanks ? KANK_KINDS : KINDS).map(k => (
+        {(kanks ? KANK_KINDS : dutch ? DUTCH_KINDS : KINDS).map(k => (
           <Chip key={k.key} label={k.label} icon={k.icon} selected={kind === k.key} onPress={() => setKind(k.key)} />
         ))}
       </ScrollView>
@@ -128,6 +145,8 @@ export function LogsScreen({ navigation, route }: RootScreenProps<'Logs'>) {
               title="No logs"
               text={q || kind !== 'all' || from || to ? 'Nothing matches. Try another search or dates.' : kanks
                     ? 'Dues loans, payments and changes show up here.'
+                    : dutch
+                    ? 'Go Dutch groups, expenses and payments show up here.'
                     : 'Cash in, cash out and changes show up here.'}
             />
           }
@@ -143,7 +162,7 @@ export function LogsScreen({ navigation, route }: RootScreenProps<'Logs'>) {
       <CalendarModal
         visible={!!picking}
         value={(picking === 'from' ? from : to) ?? startOfDay()}
-        accent={kanks ? colors.purple : colors.primary}
+        accent={kanks ? colors.purple : dutch ? colors.pink : colors.primary}
         onClose={() => setPicking(null)}
         onPick={d => {
           // From after To (or To before From): swap them.
@@ -207,13 +226,15 @@ function iconOf(l: LogRow): { name: string; color: string; soft: string } {
   if (l.what === 'book') return { name: 'book-open', color: colors.primary, soft: colors.primarySoft };
   if (l.what === 'perse') return { name: 'wallet', color: colors.warn, soft: colors.warnSoft };
   if (l.placeKind === 'kank') return { name: 'hand-coins', color: colors.purple, soft: colors.purpleSoft };
+  if (l.what === 'dutch_payment') return { name: 'hand-coins', color: colors.cashIn, soft: colors.cashInSoft };
+  if (l.placeKind === 'dutch') return { name: l.what === 'dutch_group' ? 'split' : 'receipt', color: colors.pink, soft: colors.pinkSoft };
   if (l.placeKind === 'bank') return { name: 'landmark', color: colors.bank, soft: colors.bankSoft };
   return l.type === 'in'
     ? { name: 'arrow-down-left', color: colors.cashIn, soft: colors.cashInSoft }
     : { name: 'arrow-up-right', color: colors.cashOut, soft: colors.cashOutSoft };
 }
 
-const PLACE: Record<string, string> = { book: 'Book', petty: 'Wallet', bank: 'Bank', kank: 'Dues' };
+const PLACE: Record<string, string> = { book: 'Book', petty: 'Wallet', bank: 'Bank', kank: 'Dues', dutch: 'Group' };
 
 function LogLine({ log: l, currency, onPress }: { log: LogRow; currency: string; onPress: () => void }) {
   const ic = iconOf(l);
@@ -262,11 +283,11 @@ function LogLine({ log: l, currency, onPress }: { log: LogRow; currency: string;
           <Text
             style={[
               s.amount,
-              { color: deleted ? colors.faint : l.type === 'in' ? colors.cashIn : colors.cashOut },
+              { color: deleted ? colors.faint : l.type === 'in' ? colors.cashIn : l.type === 'out' ? colors.cashOut : colors.text },
               deleted && { textDecorationLine: 'line-through' },
             ]}
             numberOfLines={1}>
-            {l.type === 'in' ? '+' : '−'}
+            {l.type === 'in' ? '+' : l.type === 'out' ? '−' : ''}
             {formatMoney(l.amount, currency)}
           </Text>
         ) : null}
