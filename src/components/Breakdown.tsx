@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { BreakdownRow, Entry, EntryType, LedgerRef, listEntries } from '../db/repo';
 import { useLiveQuery } from '../store/useStore';
 import { colors, radius, shadow } from '../theme';

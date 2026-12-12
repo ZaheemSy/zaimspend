@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useMemo, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { LedgerRef, listLedgers } from '../db/repo';
 import { listParties } from '../db/parties';
 import { useLiveQuery, useStore } from '../store/useStore';

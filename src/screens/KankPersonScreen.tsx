@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useState } from 'react';
-import { Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, Share, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import {
   getKankPerson,
   KankDir,
@@ -14,7 +15,7 @@ import { Card, Empty, Loading, Screen, SectionTitle } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { Avatar } from './KanksScreen';
 import { colors, radius, shadow } from '../theme';
-import { formatMoney } from '../utils/money';
+import { formatMoney, plainCurrency } from '../utils/money';
 import { formatDate } from '../utils/date';
 import type { RootScreenProps } from '../navigation/types';
 
@@ -50,7 +51,7 @@ export function KankPersonScreen({ route, navigation }: RootScreenProps<'KankPer
           ) : null}
           {canShare && d ? (
             <Pressable
-              onPress={() => Share.share({ message: reminderText(d, currency) }).catch(() => {})}
+              onPress={() => Share.share({ message: plainCurrency(reminderText(d, currency)) }).catch(() => {})}
               hitSlop={10}
               accessibilityLabel="Share reminder"
               style={{ marginRight: 20 }}>
@@ -93,7 +94,7 @@ export function KankPersonScreen({ route, navigation }: RootScreenProps<'KankPer
     const verb = l.dir === 'lent' ? 'got back' : 'paid back';
     Alert.alert(
       'Mark as paid?',
-      `Notes that you ${verb} ${formatMoney(l.remaining, currency)} today for the ${formatDate(l.at)} loan.`,
+      plainCurrency(`Notes that you ${verb} ${formatMoney(l.remaining, currency)} today for the ${formatDate(l.at)} loan.`),
       [
         { text: 'Cancel', style: 'cancel' },
         {

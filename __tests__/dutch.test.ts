@@ -30,7 +30,7 @@ import * as repo from '../src/db/repo';
 import * as dutch from '../src/db/dutch';
 import * as parties from '../src/db/parties';
 import { listLogs } from '../src/db/logs';
-import { memberTotals, parsePercent, settleUp, splitAmounts, splitProblem } from '../src/dutch/calc';
+import { cleanCovers, memberTotals, parsePercent, PercentRow, resolvePercents, setPercent, settleUp, sharesFromCovers, splitAmounts, splitProblem } from '../src/dutch/calc';
 
 beforeAll(() => initDb());
 
@@ -142,4 +142,188 @@ test('the worked example: Hotel / Food / Fuel, then settle up and backup', async
   await parties.deleteParty('person', bilal.personId!);
   expect((await dutch.getGroup(gid))!.members.map(m => m.name)).toContain('Bilal');
   expect((await dutch.listGroups()).find(x => x.id === gid)!.myBalance).toBeGreaterThan(0);
+});
+
+test('percent boxes balance themselves (4 people)', () => {
+  let rows: PercentRow[] = ['me', 'ali', 'sam', 'omar'].map(id => ({ memberId: id, fixed: null, seq: null }));
+  const show = () => {
+    const p = resolvePercents(rows);
+    return rows.map(r => p.get(r.memberId));
+  };
+  expect(show()).toEqual([2500, 2500, 2500, 2500]);
+  rows = setPercent(rows, 'me', 5000);
+  expect(show()).toEqual([5000, 1667, 1667, 1666]);
+  rows = setPercent(rows, 'ali', 2000);
+  expect(show()).toEqual([5000, 2000, 1500, 1500]);
+  rows = setPercent(rows, 'sam', 1000);
+  expect(show()).toEqual([5000, 2000, 1000, 2000]);
+  // Never past 100: Sam 40 is capped to 30.
+  rows = setPercent(rows, 'sam', 4000);
+  expect(show()).toEqual([5000, 2000, 3000, 0]);
+  // Typing the last automatic box: the box typed first (Me) becomes automatic.
+  rows = setPercent(rows, 'omar', 3000);
+  expect(show()).toEqual([2000, 2000, 3000, 3000]);
+  expect(rows.find(r => r.memberId === 'me')!.fixed).toBeNull();
+  // Clearing a box makes it automatic again.
+  rows = setPercent(rows, 'sam', null);
+  expect(show()).toEqual([2500, 2000, 2500, 3000]);
+});
+
+test('group split: expenses only say who paid, split is chosen for the group', async () => {
+  const gid = await dutch.createGroup({ name: 'Trip', members: [{ name: 'Ali' }, { name: 'Sam' }] });
+  let g = (await dutch.getGroup(gid))!;
+  expect(g.splitMode).toBe('equal');
+  const [Me, Ali, Sam] = g.members.map(m => m.id);
+  const at = new Date().toISOString();
+  await dutch.addExpense({ groupId: gid, title: 'Snacks', amount: 6000, paidBy: Me, at, useGroup: true });
+  await dutch.addExpense({ groupId: gid, title: 'Restaurant', amount: 30000, paidBy: Ali, at, useGroup: true });
+  await dutch.addExpense({ groupId: gid, title: 'Petrol', amount: 14000, paidBy: Sam, at, useGroup: true });
+  const bal = () => g.members.map(m => g.totals.find(t => t.memberId === m.id)!.balance);
+
+  // Equal: 500 / 3 each.
+  g = (await dutch.getGroup(gid))!;
+  expect(bal().reduce((a, b) => a + b, 0)).toBe(0);
+  expect(g.transfers.map(t => [t.from, t.to])).toEqual([[Me, Ali], [Sam, Ali]]);
+
+  // Percentage: Me 50, Ali 30, Sam 20 -> parts 250 / 150 / 100.
+  await dutch.setGroupSplit(gid, 'percent', [
+    { memberId: Me, pct: 5000, pctSeq: 1, coveredBy: null },
+    { memberId: Ali, pct: 3000, pctSeq: 2, coveredBy: null },
+    { memberId: Sam, pct: null, pctSeq: null, coveredBy: null },
+  ]);
+  g = (await dutch.getGroup(gid))!;
+  expect(bal()).toEqual([-19000, 15000, 4000]);
+  expect(g.transfers).toEqual([
+    { from: Me, to: Ali, amount: 15000 },
+    { from: Me, to: Sam, amount: 4000 },
+  ]);
+
+  // Shares: Me pays Sam's share -> Me 2 shares, Ali 1, Sam 0 (struck out).
+  await dutch.setGroupSplit(gid, 'shares', [
+    { memberId: Me, pct: null, pctSeq: null, coveredBy: null },
+    { memberId: Ali, pct: null, pctSeq: null, coveredBy: null },
+    { memberId: Sam, pct: null, pctSeq: null, coveredBy: Me },
+  ]);
+  g = (await dutch.getGroup(gid))!;
+  expect(g.members.map(m => g.totals.find(t => t.memberId === m.id)!.share)).toEqual([33333, 16667, 0]);
+  expect(bal()).toEqual([-27333, 13333, 14000]);
+  // Someone whose share is paid cannot pay for another.
+  await expect(
+    dutch.setGroupSplit(gid, 'shares', [
+      { memberId: Me, pct: null, pctSeq: null, coveredBy: null },
+      { memberId: Ali, pct: null, pctSeq: null, coveredBy: Sam },
+      { memberId: Sam, pct: null, pctSeq: null, coveredBy: Me },
+    ]),
+  ).rejects.toThrow('pays for others');
+
+  // "Not everyone": Sam had no drinks.
+  const drinks = await dutch.addExpense({
+    groupId: gid,
+    title: 'Drinks',
+    amount: 1000,
+    paidBy: Me,
+    at,
+    mode: 'equal',
+    members: [{ memberId: Me }, { memberId: Ali }],
+  });
+  const d = (await dutch.getExpense(drinks))!;
+  expect([d.useGroup, d.splits.map(x => x.amount)]).toEqual([false, [500, 500]]);
+  // Own split with Shares: Ali pays Me's share of the taxi.
+  const taxi = await dutch.addExpense({
+    groupId: gid,
+    title: 'Taxi',
+    amount: 900,
+    paidBy: Sam,
+    at,
+    mode: 'shares',
+    members: [{ memberId: Me, coveredBy: Ali }, { memberId: Ali }, { memberId: Sam }],
+  });
+  const tx = (await dutch.getExpense(taxi))!;
+  expect(tx.splits.map(x => [x.value, x.amount, x.coveredBy])).toEqual([
+    [0, 0, Ali],
+    [2, 600, null],
+    [1, 300, null],
+  ]);
+  await dutch.deleteExpense(taxi);
+
+  // Back to the group split.
+  await dutch.updateExpense(drinks, { groupId: gid, title: 'Drinks', amount: 1000, paidBy: Me, at, useGroup: true });
+  expect((await dutch.getExpense(drinks))!.splits.length).toBe(3);
+
+  // Everyone is in group-split expenses, so nobody can be removed.
+  await expect(dutch.updateGroup(gid, { name: 'Trip', members: [{ id: Ali, name: 'Ali' }] })).rejects.toThrow('Sam');
+
+  // Backup keeps the group split.
+  const snap = JSON.parse(JSON.stringify(await repo.exportAll()));
+  await dutch.deleteGroup(gid);
+  await repo.replaceAll(snap);
+  g = (await dutch.getGroup(gid))!;
+  expect([g.splitMode, g.members.map(m => m.coveredBy)]).toEqual(['shares', [null, null, Me]]);
+});
+
+test('shares from "whose share are you paying?"', () => {
+  const ids = ['me', 'ali', 'sara', 'chand'];
+  expect([...sharesFromCovers(ids, { sara: 'me' }).values()]).toEqual([2, 1, 0, 1]);
+  expect([...sharesFromCovers(ids, { sara: 'me', chand: 'me' }).values()]).toEqual([3, 1, 0, 0]);
+  // A paid-for person cannot pay for someone else; a cover to yourself or outside the list is ignored.
+  expect(cleanCovers(ids, { sara: 'me', ali: 'sara', chand: 'chand', me: 'zed' })).toEqual({ sara: 'me' });
+});
+
+test('ticket report: builds a one-page PDF', async () => {
+  const { dutchTicketPdf } = require('../src/reports/dutchTicket');
+  const gid = await dutch.createGroup({ name: 'Trip to Hatta ☀', members: [{ name: 'Ali' }, { name: 'Sara' }] });
+  let g = (await dutch.getGroup(gid))!;
+  const [Me, Ali] = g.members.map(m => m.id);
+  const at = new Date().toISOString();
+  await dutch.addExpense({ groupId: gid, title: 'Petrol', amount: 15000, paidBy: Me, at, useGroup: true });
+  await dutch.addExpense({ groupId: gid, title: 'Lunch', amount: 9000, paidBy: Ali, at, useGroup: true });
+  g = (await dutch.getGroup(gid))!;
+  await dutch.addPayment(gid, g.transfers[0].from, g.transfers[0].to, 1000);
+  const b64: string = await dutchTicketPdf((await dutch.getGroup(gid))!, 'AED');
+  expect(b64.startsWith('JVBER')).toBe(true);
+  const { PDFDocument } = require('pdf-lib');
+  const pdf = await PDFDocument.load(b64);
+  expect(pdf.getPageCount()).toBe(1);
+
+  // A big group: several phone-sized pages, none taller than 760 pt.
+  const ids = (await dutch.getGroup(gid))!.members.map(m => m.id);
+  for (let i = 0; i < 40; i++) {
+    await dutch.addExpense({ groupId: gid, title: `Item ${i}`, amount: 1000 + i, paidBy: ids[i % 3], at, useGroup: true });
+  }
+  const big = await PDFDocument.load(await dutchTicketPdf((await dutch.getGroup(gid))!, 'AED'));
+  expect(big.getPageCount()).toBeGreaterThan(1);
+  for (const p of big.getPages()) expect(p.getHeight()).toBeLessThanOrEqual(760);
+});
+
+test('fair rounding: equal shares stay within 1 fil over many expenses, whoever paid', async () => {
+  const gid = await dutch.createGroup({ name: 'Round', members: [{ name: 'R1' }, { name: 'R2' }] });
+  const g0 = (await dutch.getGroup(gid))!;
+  const ids = g0.members.map(m => m.id);
+  for (let i = 0; i < 20; i++) {
+    const at = new Date(Date.UTC(2026, 0, 1, i)).toISOString();
+    await dutch.addExpense({ groupId: gid, title: `E${i}`, amount: 1000 + i * 37, paidBy: ids[i % 3], at, useGroup: true });
+  }
+  const g = (await dutch.getGroup(gid))!;
+  const shares = g.totals.map(t => t.share);
+  expect(Math.max(...shares) - Math.min(...shares)).toBeLessThanOrEqual(1);
+  // Every expense's parts still add up to its amount.
+  for (const e of g.expenses) expect(e.splits.reduce((a, x) => a + x.amount, 0)).toBe(e.amount);
+});
+
+test('Currency signs: Dirham sign in the app and PDFs, "AED" in plain text, no conversion', () => {
+  const { formatMoney, formatMoneyText, plainCurrency, currencySign, DIRHAM } = require('../src/utils/money');
+  const { COUNTRIES, CURRENCIES, QUICK_CURRENCIES, flag } = require('../src/utils/currencies');
+  expect(formatMoney(125075, 'AED')).toBe(`${DIRHAM} 1,250.75`);
+  expect(formatMoney(125075, 'USD')).toBe('$ 1,250.75');
+  expect(formatMoney(125075, 'INR')).toBe('₹ 1,250.75');
+  expect(formatMoneyText(125075, 'INR')).toBe('₹ 1,250.75');
+  expect(formatMoney(100, 'XYZ')).toBe('XYZ 1.00'); // unknown / old typed code
+  expect(flag('IN')).toBe('🇮🇳');
+  // every country points at a known currency, and every quick pick is known
+  for (const [iso, , code] of COUNTRIES) expect([iso, CURRENCIES[code] ? code : 'missing']).toEqual([iso, code]);
+  for (const code of QUICK_CURRENCIES) expect(CURRENCIES[code]).toBeTruthy();
+  expect(new Set(COUNTRIES.map((c: string[]) => c[0])).size).toBe(COUNTRIES.length);
+  expect(currencySign('AED')).toBe('⃃');
+  expect(formatMoneyText(-500, 'AED')).toBe('AED -5.00');
+  expect(plainCurrency(`Paid ${formatMoney(500)}`)).toBe('Paid AED 5.00');
 });

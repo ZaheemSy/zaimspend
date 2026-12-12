@@ -49,12 +49,15 @@ export type RootStackParamList = {
   QuickEntry: { amount?: string; type?: EntryType } | undefined;
   Categories: undefined;
   Backup: { incomingUri?: string } | undefined;
+  Currency: undefined;
   Kanks: undefined;
   /** Go Dutch: groups sharing costs (db/dutch.ts). */
   GoDutch: undefined;
   DutchGroup: { id: string };
   DutchGroupForm: { id?: string } | undefined;
   DutchExpense: { groupId: string; id?: string };
+  DutchSplit: { groupId: string };
+  DutchShare: { groupId: string };
   /** Books & Perse report, optionally starting with one book / Perse / firm / person picked. */
   Report: { ledger?: LedgerRef; firmId?: string; personId?: string } | undefined;
   KanksReport: { personId?: string } | undefined;

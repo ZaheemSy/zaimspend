@@ -1,5 +1,6 @@
 import React, { useLayoutEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { listGroups, DutchGroupSummary } from '../db/dutch';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { Button, Card, Empty, Loading, Screen, SectionTitle } from '../components/ui';

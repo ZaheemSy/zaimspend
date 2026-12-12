@@ -1,5 +1,6 @@
 import React, { useLayoutEffect } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { ChartEntry, EntryType, listChartEntries } from '../db/repo';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { ChartPath, filterPath, GroupBy, groupSlices, NONE, Slice, total } from '../charts/group';

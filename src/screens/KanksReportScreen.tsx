@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../components/AppText';
 import { listKankPeople } from '../db/kanks';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { Chip, Screen, styles as ui } from '../components/ui';

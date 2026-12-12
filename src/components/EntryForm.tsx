@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from './AppText';
 import {
   addEntry,
   Entry,
@@ -20,7 +21,7 @@ import { Button, Chip } from './ui';
 import { Icon } from './Icon';
 import { SlidingTabs } from './SlidingTabs';
 import { colors, radius } from '../theme';
-import { formatMoney, parseAmount, toInputString } from '../utils/money';
+import { formatMoney, parseAmount, toInputString, currencySign } from '../utils/money';
 import { formatDateTime } from '../utils/date';
 import { PETTY_CATEGORY_ID } from '../db/database';
 
@@ -220,7 +221,7 @@ export function EntryForm({
       )}
 
       <View style={[s.amountRow, { borderBottomColor: accent }]}>
-        <Text style={s.currency}>{currency}</Text>
+        <Text style={s.currency}>{currencySign(currency)}</Text>
         <TextInput
           ref={amountRef}
           value={amount}

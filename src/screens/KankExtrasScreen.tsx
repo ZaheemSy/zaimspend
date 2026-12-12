@@ -1,5 +1,6 @@
 import React, { useLayoutEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { getKankExtraHistory, getKankPerson, KankBalances, KankExtraBlock, KankTxn } from '../db/kanks';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { Card, Empty, Loading, Screen } from '../components/ui';

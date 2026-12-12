@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { useFocusEffect } from '@react-navigation/native';
 import { BackupFileInfo, BackupFolder, ZaimNative } from '../native/ZaimNative';
 import { backupNow, BackupPayload, formatBytes, readBackupFile, restoreBackup, BACKUP_FOLDER_NAME } from '../backup/backup';

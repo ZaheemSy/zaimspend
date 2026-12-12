@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { AppState, Image, StatusBar, Text, View } from 'react-native';
+import { AppState, Image, StatusBar, View } from 'react-native';
+import { Text } from './components/AppText';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
   createNavigationContainerRef,
@@ -46,7 +47,10 @@ import { GoDutchScreen } from './screens/GoDutchScreen';
 import { DutchGroupScreen } from './screens/DutchGroupScreen';
 import { DutchGroupFormScreen } from './screens/DutchGroupFormScreen';
 import { DutchExpenseScreen } from './screens/DutchExpenseScreen';
+import { DutchSplitScreen } from './screens/DutchSplitScreen';
+import { DutchShareScreen } from './screens/DutchShareScreen';
 import { RemindersScreen } from './screens/RemindersScreen';
+import { CurrencyScreen } from './screens/CurrencyScreen';
 import { ReminderFormScreen } from './screens/ReminderFormScreen';
 import { syncReminderAlarms } from './reminders/alarms';
 import { AnimatedSplash } from './components/AnimatedSplash';
@@ -223,6 +227,8 @@ export default function App() {
             <Stack.Screen name="DutchGroup" component={DutchGroupScreen} options={{ title: 'Group' }} />
             <Stack.Screen name="DutchGroupForm" component={DutchGroupFormScreen} options={{ title: 'New group' }} />
             <Stack.Screen name="DutchExpense" component={DutchExpenseScreen} options={{ title: 'Add expense' }} />
+            <Stack.Screen name="DutchSplit" component={DutchSplitScreen} options={{ title: 'Group split' }} />
+            <Stack.Screen name="DutchShare" component={DutchShareScreen} options={{ title: 'Share report' }} />
             <Stack.Screen name="Months" component={MonthsScreen} options={{ title: 'Months' }} />
             <Stack.Screen name="MonthBooks" component={MonthBooksScreen} options={{ title: 'Month' }} />
             <Stack.Screen
@@ -239,6 +245,7 @@ export default function App() {
             <Stack.Screen name="QuickEntry" component={QuickEntryScreen} options={{ title: 'Quick entry' }} />
             <Stack.Screen name="Categories" component={CategoriesScreen} options={{ title: 'Categories' }} />
             <Stack.Screen name="Backup" component={BackupScreen} options={{ title: 'Backup & restore' }} />
+            <Stack.Screen name="Currency" component={CurrencyScreen} options={{ title: 'Currency' }} />
             <Stack.Screen name="Kanks" component={KanksScreen} options={{ title: 'Dues' }} />
             <Stack.Screen name="Report" component={ReportScreen} options={{ title: 'Report' }} />
             <Stack.Screen name="KanksReport" component={KanksReportScreen} options={{ title: 'Dues report' }} />

@@ -3,7 +3,7 @@ import { addEntry, deleteEntry } from './repo';
 import { addKankTxn, deleteKankTxn } from './kanks';
 import { uuid } from '../utils/id';
 import { nowISO, pad2 } from '../utils/date';
-import { formatMoney } from '../utils/money';
+import { formatMoneyText } from '../utils/money';
 
 // ---------- Reminders: payments to remember (loan, bill, rent…) with an alarm ----------
 //
@@ -219,7 +219,7 @@ export function buildAlarms(list: Reminder[], now: Date, currency: string): Remi
       const p = parseDay(day);
       const at = new Date(p.getFullYear(), p.getMonth(), p.getDate(), hh, mm).getTime();
       if (at <= now.getTime()) continue;
-      const amount = r.amount ? `${formatMoney(r.amount, currency)} · ` : '';
+      const amount = r.amount ? `${formatMoneyText(r.amount, currency)} · ` : '';
       mine.push({
         at,
         nid: hash32(`${r.id}|${day}`),

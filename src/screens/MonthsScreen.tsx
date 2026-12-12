@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { booksInPeriod, booksTotals } from '../db/repo';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { Card, Empty, Loading, Screen } from '../components/ui';

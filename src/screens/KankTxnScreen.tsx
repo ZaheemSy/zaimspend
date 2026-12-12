@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '../components/AppText';
 import {
   addKankTxn,
   deleteKankTxn,
@@ -18,7 +19,7 @@ import { Icon } from '../components/Icon';
 import { SlidingTabs } from '../components/SlidingTabs';
 import { KANK_LABEL } from './KankPersonScreen';
 import { colors, radius } from '../theme';
-import { formatMoney, parseAmount, toInputString } from '../utils/money';
+import { formatMoney, parseAmount, toInputString, currencySign } from '../utils/money';
 import { formatDate } from '../utils/date';
 import type { RootScreenProps } from '../navigation/types';
 
@@ -266,7 +267,7 @@ export function KankTxnScreen({ route, navigation }: RootScreenProps<'KankTxn'>)
           />
         ) : null}
 
-        <Text style={s.label}>Amount ({currency})</Text>
+        <Text style={s.label}>Amount ({currencySign(currency)})</Text>
         <TextInput
           value={amount}
           onChangeText={onAmount}

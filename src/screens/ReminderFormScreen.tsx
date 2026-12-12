@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Text } from '../components/AppText';
 import {
   buildAlarms,
   createReminder,
@@ -26,7 +27,7 @@ import { DateField } from '../components/DateField';
 import { TimeField } from '../components/TimeField';
 import { Icon } from '../components/Icon';
 import { colors, radius } from '../theme';
-import { parseAmount, toInputString } from '../utils/money';
+import { parseAmount, toInputString, currencySign } from '../utils/money';
 import { startOfDay } from '../utils/date';
 import type { RootScreenProps } from '../navigation/types';
 
@@ -185,7 +186,7 @@ export function ReminderFormScreen({ route, navigation }: RootScreenProps<'Remin
           autoFocus={!id}
         />
         <Field
-          label={`Amount (optional, ${currency})`}
+          label={`Amount (optional, ${currencySign(currency)})`}
           value={amount}
           onChangeText={setAmount}
           placeholder="0.00"

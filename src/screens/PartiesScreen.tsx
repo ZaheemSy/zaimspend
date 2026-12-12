@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createParty, deleteParty, getParty, listParties, PARTY_LABEL, PartySummary, updateParty } from '../db/parties';
 import { listEntriesFor } from '../db/repo';

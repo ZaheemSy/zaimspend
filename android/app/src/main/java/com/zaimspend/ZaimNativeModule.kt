@@ -337,6 +337,51 @@ class ZaimNativeModule(private val ctx: ReactApplicationContext) : ReactContextB
     }.start()
   }
 
+  /**
+   * Draws every page of a PDF (base64) as PNG pictures in the app cache (for an in-app preview), `scale` pixels per PDF
+   * point. Resolves [{ uri (file://), width, height }] in page order.
+   */
+  @ReactMethod
+  fun renderPdfPages(pdfBase64: String, prefix: String, scale: Double, promise: Promise) {
+    Thread {
+      try {
+        val dir = File(ctx.cacheDir, "preview")
+        dir.mkdirs()
+        dir.listFiles()?.forEach { it.delete() }
+        val pdf = File(dir, "render_tmp.pdf")
+        pdf.writeBytes(decode(pdfBase64))
+        val fd = android.os.ParcelFileDescriptor.open(pdf, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+        val renderer = android.graphics.pdf.PdfRenderer(fd)
+        val out = Arguments.createArray()
+        val stamp = System.currentTimeMillis()
+        for (i in 0 until renderer.pageCount) {
+          val page = renderer.openPage(i)
+          val w = (page.width * scale).toInt()
+          val h = (page.height * scale).toInt()
+          val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+          bmp.eraseColor(android.graphics.Color.WHITE)
+          page.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+          page.close()
+          // A new name each time, so the preview never shows an old cached picture.
+          val file = File(dir, safeName("${prefix}_${stamp}_${i + 1}.png"))
+          file.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+          bmp.recycle()
+          out.pushMap(Arguments.createMap().apply {
+            putString("uri", Uri.fromFile(file).toString())
+            putInt("width", w)
+            putInt("height", h)
+          })
+        }
+        renderer.close()
+        fd.close()
+        pdf.delete()
+        promise.resolve(out)
+      } catch (e: Exception) {
+        promise.reject("RENDER_FAILED", e.message, e)
+      }
+    }.start()
+  }
+
   /** Saves a report into zaimspend-backup/reports (kept when the app is uninstalled). */
   @ReactMethod
   fun writeReportFile(fileName: String, base64: String, mimeType: String, promise: Promise) {

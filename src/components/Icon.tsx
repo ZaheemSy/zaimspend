@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AlarmClock,
+  Globe,
   ArrowDownAZ,
   ArrowDownLeft,
   ArrowLeftRight,
@@ -92,6 +93,8 @@ import {
   Wrench,
   X,
   Zap,
+  ExternalLink,
+  Image as ImageIcon,
 } from 'lucide-react-native';
 import { colors } from '../theme';
 
@@ -136,6 +139,8 @@ const ICONS: Record<string, LucideIcon> = {
   'file-down': FileDown,
   'file-spreadsheet': FileSpreadsheet,
   'file-text': FileText,
+  'external-link': ExternalLink,
+  image: ImageIcon,
   film: Film,
   'folder-open': FolderOpen,
   fuel: Fuel,
@@ -144,6 +149,7 @@ const ICONS: Record<string, LucideIcon> = {
   hammer: Hammer,
   'hand-coins': HandCoins,
   history: History,
+  globe: Globe,
   'hard-drive': HardDrive,
   'heart-pulse': HeartPulse,
   house: House,

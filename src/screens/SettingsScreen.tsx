@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../components/AppText';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { getBank, renameBank, setMeta } from '../db/repo';
+import { getBank, renameBank } from '../db/repo';
 import { dataChanged, useStore } from '../store/useStore';
 import { Button, Card, Field, ListRow, Screen, SectionTitle } from '../components/ui';
 import { colors } from '../theme';
+import { currencySign } from '../utils/money';
+import { currencyName } from '../utils/currencies';
 import type { RootStackParamList } from '../navigation/types';
 
 export function SettingsScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const currency = useStore(s => s.currency);
-  const [cur, setCur] = useState(currency);
   const [bankName, setBankName] = useState('');
   const [savedBankName, setSavedBankName] = useState('');
 
@@ -21,13 +23,6 @@ export function SettingsScreen() {
       setSavedBankName(b.name);
     });
   }, []);
-
-  const saveCurrency = async () => {
-    const v = cur.trim().toUpperCase().slice(0, 5);
-    if (!v) return;
-    await setMeta('currency', v);
-    await dataChanged();
-  };
 
   const saveBank = async () => {
     await renameBank(bankName);
@@ -55,11 +50,15 @@ export function SettingsScreen() {
         <Button title="Save name" kind="secondary" onPress={saveBank} disabled={!bankName.trim() || bankName.trim() === savedBankName} />
       </Card>
 
-      <SectionTitle>Currency</SectionTitle>
-      <Card>
-        <Field value={cur} onChangeText={setCur} autoCapitalize="characters" maxLength={5} placeholder="AED" />
-        <Button title="Save currency" kind="secondary" onPress={saveCurrency} disabled={cur.trim().toUpperCase() === currency} />
-      </Card>
+      <SectionTitle>Currency settings</SectionTitle>
+      <View style={{ borderRadius: 14, overflow: 'hidden' }}>
+        <ListRow
+          icon="coins"
+          title={`Currency  ·  ${currencySign(currency)}`}
+          subtitle={`${currencyName(currency)} (${currency}). Change the sign, by country or currency`}
+          onPress={() => nav.navigate('Currency')}
+        />
+      </View>
 
       <SectionTitle>Widget</SectionTitle>
       <Card>

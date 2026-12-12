@@ -6,6 +6,7 @@ import { query } from '../db/database';
 import { Entry, ENTRY_COLUMNS, ENTRY_JOINS, LedgerInfo, LedgerRef, listLedgers, toEntry } from '../db/repo';
 import { cell, DocCell, DocColumn, DocTable, ddmmyyyy, money, moneyOrBlank, ReportDoc } from './doc';
 import { XCell, XSheet, xMoney } from './xlsx';
+import { currencySign } from '../utils/money';
 
 export type GroupBy = 'auto' | 'none' | 'ledger' | 'category' | 'firm' | 'person';
 
@@ -300,7 +301,7 @@ export function filterLines(d: BooksReportData): string[] {
   if (o.firmIds.length) lines.push(`Firm: ${list(o.firmIds, n.firms)}`);
   if (o.personIds.length) lines.push(`Person: ${list(o.personIds, n.people)}`);
   if (o.search.trim()) lines.push(`Search: "${o.search.trim()}"`);
-  lines.push(`Amounts in ${d.currency}`);
+  lines.push(`Amounts in ${currencySign(d.currency)}`);
   if (d.transfersLeftOut) {
     lines.push('Money moved between the books / wallets in this report (e.g. a book funding its wallet) is left out, so it is not counted twice.');
   }

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from './AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, matches, SearchBar, styles as ui } from './ui';
 import { Icon, CATEGORY_ICON_KEYS } from './Icon';

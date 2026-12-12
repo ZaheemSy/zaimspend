@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, AppState, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Animated, AppState, Image, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {

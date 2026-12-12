@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookHero, WALLET_ART } from '../components/BookHero';
@@ -22,7 +23,7 @@ import { DateField, dayToISO } from '../components/DateField';
 import { Icon } from '../components/Icon';
 import { SlidingTabs } from '../components/SlidingTabs';
 import { colors, radius, shadow } from '../theme';
-import { formatMoney, parseAmount } from '../utils/money';
+import { formatMoney, parseAmount, currencySign } from '../utils/money';
 import { dayKey, formatDayHeader, startOfDay } from '../utils/date';
 import type { RootStackParamList } from '../navigation/types';
 
@@ -254,7 +255,7 @@ export function ReturnModal({ spend, left, onClose }: { spend: Entry | null; lef
                 Money back goes into the wallet. Up to {formatMoney(left, currency)} can be returned.
               </Text>
               <View style={[s.amountRow, { borderBottomColor: colors.cashIn }]}>
-                <Text style={s.currency}>{currency}</Text>
+                <Text style={s.currency}>{currencySign(currency)}</Text>
                 <TextInput
                   value={amount}
                   onChangeText={t => {
@@ -380,7 +381,7 @@ export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; 
               </View>
 
               <View style={[s.amountRow, { borderBottomColor: accent }]}>
-                <Text style={s.currency}>{currency}</Text>
+                <Text style={s.currency}>{currencySign(currency)}</Text>
                 <TextInput
                   value={amount}
                   onChangeText={t => {

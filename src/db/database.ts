@@ -9,7 +9,7 @@ export interface Executor {
 
 type Db = ReturnType<typeof open>;
 
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 16;
 export const DB_NAME = 'zaimspend.sqlite';
 
 /** The single bank account (for now). Books post their cash in / cash out to it. */
@@ -562,6 +562,25 @@ async function migrate() {
     // v14: Go Dutch.
     await transaction(async tx => {
       for (const sql of SCHEMA_V14_DUTCH) await tx.execute(sql);
+    });
+  }
+  if (current < 15) {
+    // v15: Go Dutch group split. dutch_groups.split_mode (NULL = equal); per member pct (typed percent, NULL = automatic),
+    // pct_seq (typing order). dutch_expenses.use_group = 1: follows the group split (no dutch_splits rows,
+    // worked out when read); NULL / 0: its own split in dutch_splits (all expenses made before v15).
+    await transaction(async tx => {
+      await addColumnIfMissing(tx, 'dutch_groups', 'split_mode', 'TEXT');
+      await addColumnIfMissing(tx, 'dutch_members', 'pct', 'INTEGER');
+      await addColumnIfMissing(tx, 'dutch_members', 'pct_seq', 'INTEGER');
+      await addColumnIfMissing(tx, 'dutch_expenses', 'use_group', 'INTEGER');
+    });
+  }
+  if (current < 16) {
+    // v16: Go Dutch Shares = "whose share are you paying?". covered_by = the member who pays this person's share
+    // (they pay 0, the payer one share more): dutch_members (group split) and dutch_splits (an expense's own split).
+    await transaction(async tx => {
+      await addColumnIfMissing(tx, 'dutch_members', 'covered_by', 'TEXT');
+      await addColumnIfMissing(tx, 'dutch_splits', 'covered_by', 'TEXT');
     });
   }
   if (current < SCHEMA_VERSION) {

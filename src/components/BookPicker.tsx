@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Book, byRecent, listBooks } from '../db/repo';
 import { useLiveQuery } from '../store/useStore';
 import { Chip, matches, SearchBar } from './ui';

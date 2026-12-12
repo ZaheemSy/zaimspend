@@ -31,6 +31,8 @@ interface ZaimNativeSpec {
   /** Saves base64 bytes into zaimspend-backup/reports. Needs the backup folder to be chosen. */
   writeReportFile(fileName: string, base64: string, mimeType: string): Promise<BackupFileInfo>;
   shareUri(uri: string, mimeType: string, title: string): Promise<void>;
+  /** Every page of a PDF as PNG pictures in the app cache, for an in-app preview (`scale` px per PDF point). */
+  renderPdfPages(pdfBase64: string, prefix: string, scale: number): Promise<{ uri: string; width: number; height: number }[]>;
   /** false if no app on the phone can open this type. */
   openUri(uri: string, mimeType: string): Promise<boolean>;
   deleteFile(uri: string): Promise<boolean>;

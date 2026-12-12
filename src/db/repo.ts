@@ -1210,10 +1210,10 @@ const COLUMNS = {
     'pay_target',
     'pay_category',
   ],
-  dutch_groups: ['id', 'name', 'created_at', 'updated_at'],
-  dutch_members: ['id', 'group_id', 'person_id', 'name', 'is_me', 'sort_order', 'created_at'],
-  dutch_expenses: ['id', 'group_id', 'title', 'amount', 'paid_by', 'mode', 'at', 'created_at', 'updated_at'],
-  dutch_splits: ['id', 'expense_id', 'member_id', 'value', 'amount'],
+  dutch_groups: ['id', 'name', 'split_mode', 'created_at', 'updated_at'],
+  dutch_members: ['id', 'group_id', 'person_id', 'name', 'is_me', 'sort_order', 'pct', 'pct_seq', 'covered_by', 'created_at'],
+  dutch_expenses: ['id', 'group_id', 'title', 'amount', 'paid_by', 'mode', 'use_group', 'at', 'created_at', 'updated_at'],
+  dutch_splits: ['id', 'expense_id', 'member_id', 'value', 'amount', 'covered_by'],
   dutch_payments: ['id', 'group_id', 'from_member', 'to_member', 'amount', 'at', 'created_at'],
 } as const;
 
@@ -1239,7 +1239,7 @@ const TABLES: TableName[] = [
   'dutch_splits',
   'dutch_payments',
 ];
-const META_KEYS = ['quick_ledger'];
+const META_KEYS = ['quick_ledger', 'currency_country'];
 
 export async function exportAll(): Promise<DataSnapshot> {
   const pick = async (t: TableName) => {

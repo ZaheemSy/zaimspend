@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { deleteEntry, Entry, getEntry, getQuickLedger, listReturns } from '../db/repo';
 import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
 import { Button, Card, Loading, Screen } from '../components/ui';

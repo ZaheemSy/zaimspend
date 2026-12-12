@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { useFocusEffect } from '@react-navigation/native';
 import { Bank } from '../db/repo';
 import { useStore } from '../store/useStore';
 import { colors, radius, shadow } from '../theme';
-import { formatMoney } from '../utils/money';
+import { formatMoney, currencySign } from '../utils/money';
 import { Icon } from './Icon';
 
 /**
@@ -42,7 +43,7 @@ export function useBankVisibility() {
 }
 
 export function maskedMoney(currency: string) {
-  return `${currency} ••••••`;
+  return `${currencySign(currency)} ••••••`;
 }
 
 export function BankCard({

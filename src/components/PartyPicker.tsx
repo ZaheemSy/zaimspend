@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from './AppText';
 import { ensureParty, listParties, partiesUsedWith, PARTY_LABEL, PartyKind } from '../db/parties';
 import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
 import { Icon } from './Icon';

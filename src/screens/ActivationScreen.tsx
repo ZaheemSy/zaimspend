@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, Image, Modal, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { activate, CODE_LENGTH, CodeCheck, cleanCode, formatUntil } from '../activation';
 import { Button } from '../components/ui';
 import { Icon } from '../components/Icon';

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { KIND_CATEGORY, PaidRecord, PaidState, payReminder, PayKind, Reminder } from '../db/reminders';
 import { listBooks, listPrivatePetties } from '../db/repo';
 import { listKankPeople } from '../db/kanks';
@@ -10,7 +11,7 @@ import { CategoryPicker } from './CategoryPicker';
 import { DateField, dayToISO } from './DateField';
 import { Icon } from './Icon';
 import { colors, radius } from '../theme';
-import { formatMoney, parseAmount, toInputString } from '../utils/money';
+import { formatMoney, parseAmount, toInputString, currencySign } from '../utils/money';
 import { startOfDay } from '../utils/date';
 
 const OPTIONS: { key: PayKind; label: string; icon: string; sub: string }[] = [
@@ -174,7 +175,7 @@ export function PayModal({
             {kind !== 'none' ? (
               <View style={s.row2}>
                 <View style={{ flex: 1, marginRight: 10 }}>
-                  <Field label={`Amount (${currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" />
+                  <Field label={`Amount (${currencySign(currency)})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" />
                 </View>
               </View>
             ) : null}

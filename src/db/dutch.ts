@@ -2,13 +2,30 @@
  * Go Dutch: groups of people sharing costs (a trip, a dinner, a flat…). Tables from database.ts v14.
  * Members come from the shared People list (`kank_people`), plus "Me". Balances are never stored: `getGroup`
  * works them out from expenses, splits and the settle-up payments marked as paid (dutch/calc.ts).
+ * Each group has one split (Equal / Percentage / Shares, `setGroupSplit`); an expense follows it (`use_group`, worked out
+ * when read, so changing the group split changes every such expense) or has its own split ("Not everyone": dutch_splits).
  * Go Dutch does not change bank / book / wallet / Dues balances. Every change is logged (place_kind 'dutch').
  */
 import { Executor, query, transaction } from './database';
 import { writeLog } from './logs';
 import { uuid } from '../utils/id';
 import { nowISO } from '../utils/date';
-import { memberTotals, MemberTotals, settleUp, splitAmounts, splitProblem, SplitInput, SplitMode, Transfer } from '../dutch/calc';
+import {
+  allocate,
+  cleanCovers,
+  GroupSplitMember,
+  groupSplitInputs,
+  memberTotals,
+  MemberTotals,
+  moneyMode,
+  settleUp,
+  sharesFromCovers,
+  splitAmounts,
+  splitProblem,
+  SplitInput,
+  SplitMode,
+  Transfer,
+} from '../dutch/calc';
 
 export interface DutchMember {
   id: string;
@@ -16,12 +33,19 @@ export interface DutchMember {
   personId: string | null;
   name: string;
   isMe: boolean;
+  /** Group split: typed percent (hundredths), null = automatic. */
+  pct: number | null;
+  pctSeq: number | null;
+  /** Group split, Shares: the member who pays this person's share. */
+  coveredBy: string | null;
 }
 
 export interface DutchSplit {
   memberId: string;
   value: number | null;
   amount: number;
+  /** Shares: their share is paid by this member. */
+  coveredBy?: string | null;
 }
 
 export interface DutchExpense {
@@ -30,7 +54,10 @@ export interface DutchExpense {
   title: string;
   amount: number;
   paidBy: string;
+  /** For a group-split expense: the group's mode now. */
   mode: SplitMode;
+  /** Follows the group split (everyone shares it); false = its own split. */
+  useGroup: boolean;
   at: string;
   splits: DutchSplit[];
 }
@@ -47,6 +74,8 @@ export interface DutchPayment {
 export interface DutchGroupDetail {
   id: string;
   name: string;
+  /** How the group shares its costs. */
+  splitMode: SplitMode;
   members: DutchMember[];
   /** Newest first. */
   expenses: DutchExpense[];
@@ -79,7 +108,47 @@ const toMember = (r: any): DutchMember => ({
   personId: r.person_id ?? null,
   name: r.is_me ? ME : r.p_name ?? r.name,
   isMe: !!r.is_me,
+  pct: r.pct == null ? null : Number(r.pct),
+  pctSeq: r.pct_seq == null ? null : Number(r.pct_seq),
+  coveredBy: r.covered_by ?? null,
 });
+
+const splitMembers = (members: DutchMember[]): GroupSplitMember[] =>
+  members.map(m => ({ memberId: m.id, pct: m.pct, pctSeq: m.pctSeq, coveredBy: m.coveredBy }));
+
+/**
+ * Parts of every expense that follows the group split. Rounding is fair over the whole group: parts are worked out on the
+ * running total (oldest first), so each person's total share is within 1 fil of exact, whoever paid. Every expense's parts
+ * still add up to its amount. Falls back to Equal if the group split cannot be used.
+ */
+function groupPartsAll(
+  list: { id: string; amount: number; at: string; created: string }[],
+  mode: SplitMode,
+  members: DutchMember[],
+): Map<string, DutchSplit[]> {
+  const inputs = groupSplitInputs(mode, splitMembers(members));
+  const money = moneyMode(mode, members.filter(m => m.pct != null).length);
+  let weights = inputs.map(i => ({ id: i.memberId, w: money === 'equal' ? 1 : Math.max(0, i.value ?? 0) }));
+  if (!weights.some(w => w.w > 0)) weights = inputs.map(i => ({ id: i.memberId, w: 1 }));
+  const out = new Map<string, DutchSplit[]>();
+  let running = 0;
+  let before = new Map<string, number>(weights.map(w => [w.id, 0]));
+  for (const e of [...list].sort((a, b) => a.at.localeCompare(b.at) || a.created.localeCompare(b.created) || a.id.localeCompare(b.id))) {
+    running += e.amount;
+    const now = allocate(running, weights);
+    out.set(
+      e.id,
+      inputs.map(i => ({
+        memberId: i.memberId,
+        value: mode === 'equal' ? null : i.value ?? 0,
+        amount: (now.get(i.memberId) ?? 0) - (before.get(i.memberId) ?? 0),
+        coveredBy: mode === 'shares' ? i.coveredBy ?? null : null,
+      })),
+    );
+    before = now;
+  }
+  return out;
+}
 
 async function loadGroup(groupId: string) {
   const g = (await query('SELECT * FROM dutch_groups WHERE id = ?', [groupId]))[0];
@@ -98,21 +167,37 @@ async function loadGroup(groupId: string) {
   const byExpense = new Map<string, DutchSplit[]>();
   for (const s of splits) {
     const list = byExpense.get(s.expense_id) ?? [];
-    list.push({ memberId: s.member_id, value: s.value == null ? null : Number(s.value), amount: Number(s.amount) });
+    list.push({
+      memberId: s.member_id,
+      value: s.value == null ? null : Number(s.value),
+      amount: Number(s.amount),
+      coveredBy: s.covered_by ?? null,
+    });
     byExpense.set(s.expense_id, list);
   }
-  const expenses: DutchExpense[] = (
-    await query('SELECT * FROM dutch_expenses WHERE group_id = ? ORDER BY at DESC, created_at DESC', [groupId])
-  ).map(r => ({
-    id: r.id,
-    groupId: r.group_id,
-    title: r.title,
-    amount: Number(r.amount),
-    paidBy: r.paid_by,
-    mode: r.mode,
-    at: r.at,
-    splits: byExpense.get(r.id) ?? [],
-  }));
+  const groupMode: SplitMode = g.split_mode ?? 'equal';
+  const rows = await query('SELECT * FROM dutch_expenses WHERE group_id = ? ORDER BY at DESC, created_at DESC', [groupId]);
+  const shared = groupPartsAll(
+    rows
+      .filter(r => Number(r.use_group ?? 0) === 1)
+      .map(r => ({ id: r.id, amount: Number(r.amount), at: r.at, created: r.created_at ?? '' })),
+    groupMode,
+    members,
+  );
+  const expenses: DutchExpense[] = rows.map(r => {
+    const useGroup = Number(r.use_group ?? 0) === 1;
+    return {
+      id: r.id,
+      groupId: r.group_id,
+      title: r.title,
+      amount: Number(r.amount),
+      paidBy: r.paid_by,
+      mode: useGroup ? groupMode : r.mode,
+      useGroup,
+      at: r.at,
+      splits: useGroup ? shared.get(r.id) ?? [] : byExpense.get(r.id) ?? [],
+    };
+  });
   const payments: DutchPayment[] = (
     await query('SELECT * FROM dutch_payments WHERE group_id = ? ORDER BY at DESC, created_at DESC', [groupId])
   ).map(r => ({ id: r.id, groupId: r.group_id, from: r.from_member, to: r.to_member, amount: Number(r.amount), at: r.at }));
@@ -131,6 +216,7 @@ export async function getGroup(groupId: string): Promise<DutchGroupDetail | null
   return {
     id: l.g.id,
     name: l.g.name,
+    splitMode: l.g.split_mode ?? 'equal',
     members: l.members,
     expenses: l.expenses,
     payments: l.payments,
@@ -268,6 +354,7 @@ export async function updateGroup(groupId: string, input: { name: string; member
       if (m.isMe || keep.has(m.id)) continue;
       if (await memberUsed(tx, m.id)) throw new Error(`${m.name} is in expenses or payments of this group, so cannot be removed`);
       await tx.execute('DELETE FROM dutch_members WHERE id = ?', [m.id]);
+      await tx.execute('UPDATE dutch_members SET covered_by = NULL WHERE covered_by = ?', [m.id]);
       removed.push(m.name);
     }
     const added = await addMembers(tx, groupId, input.members);
@@ -294,8 +381,10 @@ export async function updateGroup(groupId: string, input: { name: string; member
 async function memberUsed(tx: Executor, memberId: string): Promise<boolean> {
   const r = (await tx.execute(
     `SELECT (SELECT COUNT(*) FROM dutch_expenses WHERE paid_by = ?) + (SELECT COUNT(*) FROM dutch_splits WHERE member_id = ?)
-          + (SELECT COUNT(*) FROM dutch_payments WHERE from_member = ? OR to_member = ?) AS n`,
-    [memberId, memberId, memberId, memberId],
+          + (SELECT COUNT(*) FROM dutch_payments WHERE from_member = ? OR to_member = ?)
+          + (SELECT COUNT(*) FROM dutch_expenses e JOIN dutch_members m ON m.group_id = e.group_id
+             WHERE m.id = ? AND e.use_group = 1) AS n`,
+    [memberId, memberId, memberId, memberId, memberId],
   )).rows?.[0] as any;
   return Number(r?.n ?? 0) > 0;
 }
@@ -330,10 +419,19 @@ export interface ExpenseInput {
   title: string;
   amount: number;
   paidBy: string;
-  mode: SplitMode;
   at: string;
-  /** The members sharing it; value = percent (hundredths) or shares. */
-  members: SplitInput[];
+  /** Follow the group split: everyone in the group shares it; `mode` / `members` are not used. */
+  useGroup?: boolean;
+  /** Own split ("Not everyone"). */
+  mode?: SplitMode;
+  /** The members sharing it (own split); value = percent (hundredths) or shares. */
+  members?: SplitInput[];
+}
+
+async function checkBasics(tx: Executor, input: ExpenseInput) {
+  if (!Number.isInteger(input.amount) || input.amount <= 0) throw new Error('Enter an amount');
+  if (!input.title.trim()) throw new Error('Give the expense a title');
+  await checkMembers(tx, input.groupId, [input.paidBy]);
 }
 
 async function checkMembers(tx: Executor, groupId: string, ids: string[]) {
@@ -342,20 +440,32 @@ async function checkMembers(tx: Executor, groupId: string, ids: string[]) {
   if (ids.some(id => !ok.has(id))) throw new Error('Someone in this expense is not in the group');
 }
 
+/** Own split: saves the parts. Group split: removes any saved parts (worked out when read). */
 async function writeSplits(tx: Executor, expenseId: string, input: ExpenseInput) {
-  const problem = splitProblem(input.amount, input.mode, input.members);
-  if (problem) throw new Error(problem);
-  if (!input.title.trim()) throw new Error('Give the expense a title');
-  await checkMembers(tx, input.groupId, [input.paidBy, ...input.members.map(m => m.memberId)]);
-  const parts = splitAmounts(input.amount, input.mode, input.members, input.paidBy)!;
+  await checkBasics(tx, input);
   await tx.execute('DELETE FROM dutch_splits WHERE expense_id = ?', [expenseId]);
-  for (const m of input.members) {
-    await tx.execute('INSERT INTO dutch_splits (id, expense_id, member_id, value, amount) VALUES (?, ?, ?, ?, ?)', [
+  if (input.useGroup) return;
+  const mode = input.mode ?? 'equal';
+  let members = input.members ?? [];
+  // Shares with "whose share are you paying?": the numbers come from who pays for whom.
+  if (mode === 'shares' && members.some(m => m.coveredBy)) {
+    const ids = members.map(m => m.memberId);
+    const covers = cleanCovers(ids, Object.fromEntries(members.map(m => [m.memberId, m.coveredBy])));
+    const sh = sharesFromCovers(ids, covers);
+    members = members.map(m => ({ memberId: m.memberId, value: sh.get(m.memberId) ?? 1, coveredBy: covers[m.memberId] ?? null }));
+  }
+  const problem = splitProblem(input.amount, mode, members);
+  if (problem) throw new Error(problem);
+  await checkMembers(tx, input.groupId, members.map(m => m.memberId));
+  const parts = splitAmounts(input.amount, mode, members, input.paidBy)!;
+  for (const m of members) {
+    await tx.execute('INSERT INTO dutch_splits (id, expense_id, member_id, value, amount, covered_by) VALUES (?, ?, ?, ?, ?, ?)', [
       uuid(),
       expenseId,
       m.memberId,
-      input.mode === 'equal' ? null : m.value ?? 0,
+      mode === 'equal' ? null : m.value ?? 0,
       parts.get(m.memberId) ?? 0,
+      mode === 'shares' ? m.coveredBy ?? null : null,
     ]);
   }
 }
@@ -370,13 +480,19 @@ async function memberName(tx: Executor, memberId: string): Promise<string> {
 
 const MODE_LABEL: Record<SplitMode, string> = { equal: 'Equal', percent: 'Percentage', shares: 'Shares' };
 
+const splitLabel = (input: ExpenseInput) =>
+  input.useGroup ? 'Group split' : `${MODE_LABEL[input.mode ?? 'equal']} between ${(input.members ?? []).length}`;
+
+const storedMode = (input: ExpenseInput): SplitMode => (input.useGroup ? 'equal' : input.mode ?? 'equal');
+
 export async function addExpense(input: ExpenseInput): Promise<string> {
   const id = uuid();
   await transaction(async tx => {
     const now = nowISO();
     await tx.execute(
-      `INSERT INTO dutch_expenses (id, group_id, title, amount, paid_by, mode, at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, input.groupId, input.title.trim(), input.amount, input.paidBy, input.mode, input.at, now, now],
+      `INSERT INTO dutch_expenses (id, group_id, title, amount, paid_by, mode, use_group, at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, input.groupId, input.title.trim(), input.amount, input.paidBy, storedMode(input), input.useGroup ? 1 : 0, input.at, now, now],
     );
     await writeSplits(tx, id, input);
     await touch(tx, input.groupId);
@@ -388,7 +504,7 @@ export async function addExpense(input: ExpenseInput): Promise<string> {
       placeName: await groupName(tx, input.groupId),
       amount: input.amount,
       note: input.title.trim(),
-      detail: `Paid by ${await memberName(tx, input.paidBy)} · ${MODE_LABEL[input.mode]} between ${input.members.length}`,
+      detail: `Paid by ${await memberName(tx, input.paidBy)} · ${splitLabel(input)}`,
       refId: id,
       refAt: input.at,
     });
@@ -397,30 +513,56 @@ export async function addExpense(input: ExpenseInput): Promise<string> {
 }
 
 export async function getExpense(id: string): Promise<DutchExpense | null> {
-  const r = (await query('SELECT * FROM dutch_expenses WHERE id = ?', [id]))[0];
+  const r = (await query('SELECT group_id FROM dutch_expenses WHERE id = ?', [id]))[0];
   if (!r) return null;
-  const splits = await query('SELECT * FROM dutch_splits WHERE expense_id = ?', [id]);
-  return {
-    id: r.id,
-    groupId: r.group_id,
-    title: r.title,
-    amount: Number(r.amount),
-    paidBy: r.paid_by,
-    mode: r.mode,
-    at: r.at,
-    splits: splits.map(s => ({ memberId: s.member_id, value: s.value == null ? null : Number(s.value), amount: Number(s.amount) })),
-  };
+  return (await loadGroup(r.group_id))?.expenses.find(e => e.id === id) ?? null;
+}
+
+/**
+ * Sets how the group shares its costs. Every expense that follows the group split is worked out again with it.
+ * Members not given keep their values.
+ */
+export async function setGroupSplit(groupId: string, mode: SplitMode, members: GroupSplitMember[]): Promise<void> {
+  if (members.some(m => (m.pct ?? 0) < 0)) throw new Error('Percent cannot be below 0');
+  const ids = members.map(m => m.memberId);
+  const covers = cleanCovers(ids, Object.fromEntries(members.map(m => [m.memberId, m.coveredBy])));
+  if (members.some(m => m.coveredBy && covers[m.memberId] !== m.coveredBy)) throw new Error('Someone pays for a person who pays for others');
+  await transaction(async tx => {
+    const name = await groupName(tx, groupId);
+    if (!name) throw new Error('Group not found');
+    const before: SplitMode = ((await tx.execute('SELECT split_mode FROM dutch_groups WHERE id = ?', [groupId])).rows?.[0] as any)?.split_mode ?? 'equal';
+    await checkMembers(tx, groupId, members.map(m => m.memberId));
+    for (const m of members) {
+      await tx.execute('UPDATE dutch_members SET pct = ?, pct_seq = ?, covered_by = ? WHERE id = ?', [
+        m.pct,
+        m.pct == null ? null : m.pctSeq,
+        m.coveredBy ?? null,
+        m.memberId,
+      ]);
+    }
+    await tx.execute('UPDATE dutch_groups SET split_mode = ?, updated_at = ? WHERE id = ?', [mode, nowISO(), groupId]);
+    await writeLog(tx, {
+      action: 'edited',
+      what: 'dutch_group',
+      placeKind: 'dutch',
+      placeId: groupId,
+      placeName: name,
+      refId: groupId,
+      detail: before !== mode ? `Split: ${MODE_LABEL[before]} → ${MODE_LABEL[mode]}` : `Split (${MODE_LABEL[mode]}) changed`,
+    });
+  });
 }
 
 export async function updateExpense(id: string, input: ExpenseInput): Promise<void> {
   const before = await getExpense(id);
   if (!before) throw new Error('Expense not found');
   await transaction(async tx => {
-    await tx.execute('UPDATE dutch_expenses SET title = ?, amount = ?, paid_by = ?, mode = ?, at = ?, updated_at = ? WHERE id = ?', [
+    await tx.execute('UPDATE dutch_expenses SET title = ?, amount = ?, paid_by = ?, mode = ?, use_group = ?, at = ?, updated_at = ? WHERE id = ?', [
       input.title.trim(),
       input.amount,
       input.paidBy,
-      input.mode,
+      storedMode(input),
+      input.useGroup ? 1 : 0,
       input.at,
       nowISO(),
       id,
@@ -430,7 +572,9 @@ export async function updateExpense(id: string, input: ExpenseInput): Promise<vo
     const changes = [
       before.title !== input.title.trim() ? `Title: ${before.title} → ${input.title.trim()}` : null,
       before.paidBy !== input.paidBy ? `Paid by: ${await memberName(tx, before.paidBy)} → ${await memberName(tx, input.paidBy)}` : null,
-      before.mode !== input.mode ? `Split: ${MODE_LABEL[before.mode]} → ${MODE_LABEL[input.mode]}` : null,
+      before.useGroup !== !!input.useGroup || (!input.useGroup && before.mode !== input.mode)
+        ? `Split: ${before.useGroup ? 'Group split' : MODE_LABEL[before.mode]} → ${splitLabel(input)}`
+        : null,
     ].filter(Boolean);
     await writeLog(tx, {
       action: 'edited',

@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { createGroup, deleteGroup, getGroup, ME, MemberInput, updateGroup } from '../db/dutch';
 import { listParties } from '../db/parties';
 import { dataChanged, useLiveQuery } from '../store/useStore';

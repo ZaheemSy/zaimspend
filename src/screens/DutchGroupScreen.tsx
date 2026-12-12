@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { addPayment, deletePayment, DutchGroupDetail, getGroup } from '../db/dutch';
 import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
 import { Button, Card, Empty, Loading, Screen } from '../components/ui';
@@ -8,6 +9,7 @@ import { Icon } from '../components/Icon';
 import { colors, radius } from '../theme';
 import { formatMoney } from '../utils/money';
 import { formatDate } from '../utils/date';
+import { cleanCovers, formatPercent, resolvePercents, sharesFromCovers } from '../dutch/calc';
 import type { RootScreenProps } from '../navigation/types';
 
 type Tab = 'expenses' | 'summary' | 'settle';
@@ -25,9 +27,14 @@ export function DutchGroupScreen({ navigation, route }: RootScreenProps<'DutchGr
     navigation.setOptions({
       title: g?.name ?? 'Group',
       headerRight: () => (
-        <Pressable onPress={() => navigation.navigate('DutchGroupForm', { id })} hitSlop={10} accessibilityLabel="Edit group">
-          <Icon name="pencil" size={21} color={colors.pink} />
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20 }}>
+          <Pressable onPress={() => navigation.navigate('DutchShare', { groupId: id })} hitSlop={10} accessibilityLabel="Share report">
+            <Icon name="share" size={21} color={colors.pink} />
+          </Pressable>
+          <Pressable onPress={() => navigation.navigate('DutchGroupForm', { id })} hitSlop={10} accessibilityLabel="Edit group">
+            <Icon name="pencil" size={21} color={colors.pink} />
+          </Pressable>
+        </View>
       ),
     });
   }, [navigation, id, g?.name]);
@@ -65,6 +72,20 @@ export function DutchGroupScreen({ navigation, route }: RootScreenProps<'DutchGr
         </View>
       </View>
 
+      <Pressable
+        onPress={() => navigation.navigate('DutchSplit', { groupId: id })}
+        style={({ pressed }) => [s.splitCard, pressed && { opacity: 0.85 }]}
+        accessibilityLabel="Change group split">
+        <Icon name={g.splitMode === 'equal' ? 'equal' : g.splitMode === 'percent' ? 'percent' : 'chart-pie'} size={18} color={colors.pink} />
+        <View style={{ flex: 1, marginLeft: 10 }}>
+          <Text style={s.rowTitle}>Split: {MODE[g.splitMode]}</Text>
+          <Text style={s.rowSub} numberOfLines={1}>
+            {splitText(g)}
+          </Text>
+        </View>
+        <Text style={s.change}>Change</Text>
+      </Pressable>
+
       <SlidingTabs
         tabs={
           [
@@ -90,7 +111,7 @@ export function DutchGroupScreen({ navigation, route }: RootScreenProps<'DutchGr
           />
           {!g.expenses.length ? (
             <Card>
-              <Empty icon="receipt" title="No expenses yet" text="Add each cost as it happens: hotel, food, fuel…" />
+              <Empty icon="receipt" title="No expenses yet" text="Add each cost as it happens: amount and who paid." />
             </Card>
           ) : (
             g.expenses.map(e => {
@@ -108,7 +129,7 @@ export function DutchGroupScreen({ navigation, route }: RootScreenProps<'DutchGr
                       {e.title}
                     </Text>
                     <Text style={s.rowSub} numberOfLines={1}>
-                      Paid by {name(e.paidBy)} · {MODE[e.mode]} · {formatDate(e.at)}
+                      Paid by {name(e.paidBy)} · {e.useGroup ? 'Everyone' : `Own split, ${MODE[e.mode]}`} · {formatDate(e.at)}
                     </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
@@ -126,6 +147,13 @@ export function DutchGroupScreen({ navigation, route }: RootScreenProps<'DutchGr
 
       {tab === 'settle' ? (
         <>
+          <Button
+            title="Share report"
+            icon="share"
+            color={colors.pink}
+            onPress={() => navigation.navigate('DutchShare', { groupId: id })}
+            style={{ marginBottom: 12 }}
+          />
           {!g.transfers.length ? (
             <Card>
               <Empty
@@ -198,6 +226,20 @@ export function DutchGroupScreen({ navigation, route }: RootScreenProps<'DutchGr
   );
 }
 
+/** "Everyone the same" / "Me 50% · Ali 25% · …" / "Me 2 · Ali 1 · …" */
+function splitText(g: DutchGroupDetail): string {
+  if (g.splitMode === 'equal') return 'Everyone pays the same';
+  if (g.splitMode === 'shares') {
+    const ids = g.members.map(m => m.id);
+    const cov = cleanCovers(ids, Object.fromEntries(g.members.map(m => [m.id, m.coveredBy])));
+    const sh = sharesFromCovers(ids, cov);
+    const name = (id: string) => g.members.find(m => m.id === id)?.name ?? '?';
+    return g.members.map(m => (cov[m.id] ? `${m.name} paid by ${name(cov[m.id])}` : `${m.name} ${sh.get(m.id)}`)).join(' · ');
+  }
+  const p = resolvePercents(g.members.map(m => ({ memberId: m.id, fixed: m.pct, seq: m.pctSeq })));
+  return g.members.map(m => `${m.name} ${formatPercent(p.get(m.id) ?? 0)}%`).join(' · ');
+}
+
 function Summary({ g, money }: { g: DutchGroupDetail; money: (v: number) => string }) {
   return (
     <Card style={{ paddingVertical: 6 }}>
@@ -261,6 +303,17 @@ const s = StyleSheet.create({
   rowTitle: { fontSize: 15, fontWeight: '800', color: colors.text },
   rowSub: { fontSize: 12, color: colors.sub, marginTop: 2 },
   rowAmount: { fontSize: 15, fontWeight: '800', color: colors.text },
+  splitCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    marginBottom: 14,
+  },
+  change: { fontSize: 13, fontWeight: '800', color: colors.pink, marginLeft: 8 },
   payBtn: { paddingHorizontal: 12, paddingVertical: 9, minHeight: 0 },
   note: { fontSize: 13, color: colors.sub, marginBottom: 10 },
   section: { fontSize: 16, fontWeight: '900', color: colors.text, marginTop: 16, marginBottom: 8 },

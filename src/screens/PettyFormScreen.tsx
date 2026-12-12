@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { Alert } from 'react-native';
+import { Text } from '../components/AppText';
 import { createPrivatePetty, deletePrivatePetty, getPettyWallet, renamePrivatePetty } from '../db/repo';
 import { dataChanged } from '../store/useStore';
 import { Button, Card, Field, Screen } from '../components/ui';

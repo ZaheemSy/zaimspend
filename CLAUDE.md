@@ -14,6 +14,18 @@ background). Splash animation: `src/assets/lottie/spendox_logo_reveal.json`.
 An Android money tracker (React Native 0.88, TypeScript, offline, SQLite). Currency defaults to AED.
 Amounts are stored as **integers in minor units** (fils: 1 AED = 100). Use `parseAmount` / `formatMoney` / `toInputString`
 from `src/utils/money.ts`; never use floats for money.
+**Currency** (Settings > **Currency settings** → `CurrencyScreen`): quick picks (AED, USD, INR, EUR, GBP, SAR, PKR, CNY,
+JPY, CAD, AUD, CHF), search, tabs Countries (every country / territory) · Currencies (every ISO 4217 currency); data in
+`utils/currencies.ts`. Saved as meta `currency` (code) + `currency_country` (ISO country if picked from Countries, in the
+backup). **Only the sign changes, amounts are never converted.** `formatMoney` / `currencySign` show the sign ("₹", "CA$",
+the Dirham sign U+20C3 for AED; an unknown old code shows as itself). Phone fonts don't have the Dirham sign yet, so screens
+draw it with the app font `Dirham` / `Dirham_bold` (`android/app/src/main/assets/fonts`, made by
+`design/dirham/make_dirham_font.py`) through **`components/AppText.tsx`: always import `Text` from there, never from
+'react-native'**. PDFs (Helvetica: only $ € £ ¥) draw other signs as shapes: `reports/pdfText.ts` `drawRichText` /
+`textWidth` / `isGlyph`, outlines in `reports/currencyGlyphs.ts` (made by `design/currency/make_currency_glyphs.py` from the
+phone's fonts; add a character there if a new sign is not in WinAnsi). The widget draws the Dirham with the font too. Text
+leaving the app's fonts says "AED" for the Dirham: `formatMoneyText` / `plainCurrency` for notifications, Share text,
+`Alert`s, and Excel (`xlsx.ts` `esc`).
 
 Main ideas:
 - **Bank account**: one main account (`bank_main`). It has **no money of its own**: its balance = all books' cash in − cash out
@@ -89,14 +101,35 @@ Main ideas:
 - **Go Dutch** (v14, `src/db/dutch.ts`, math in `src/dutch/calc.ts`, spec was "Go Dutch Feature Spec"): **groups** (UI word "Group",
   any name: trip, dinner, flat) of people sharing costs. Members = "Me" (`is_me`) + people from the shared People list
   (`kank_people`; new names are added to People; a deleted person stays as a member under the copied `name`).
-  Expense: amount, title, date, paid by one member, split between ticked members: **Equal / Percentage / Shares**
-  (percent kept as hundredths, 50% = 5000; must add to 100; shares need one > 0). Rounding leftover fils go to the payer
-  (or the first with a part). Balances are **never stored**: `getGroup` works out paid / share / balance and the fewest
+  **Group split** (v15, `setGroupSplit`, `DutchSplitScreen`, "Split: … Change" card on the group page): Equal / Percentage / Shares
+  for the whole group (`dutch_groups.split_mode`, per member `pct` / `pct_seq` / `covered_by`; v15 also left an unused `shares` column on older test installs). Expense = amount, title, date, paid by;
+  by default it follows the group split (`dutch_expenses.use_group = 1`, no `dutch_splits` rows, parts worked out when read, so
+  changing the group split recalculates). **"Not everyone"** switch = its own split between ticked members (`dutch_splits`;
+  all set-1 / pre-v15 expenses are own-split). Percent kept as hundredths (50% = 5000).
+  **Percent boxes balance themselves** (`resolvePercents` / `setPercent` in calc.ts, UI `components/DutchSplitEditor.tsx`):
+  a typed box keeps its value (bold), untyped boxes share what is left (16.67 / 16.67 / 16.66), total capped at 100,
+  typing the last automatic box makes the first-typed box automatic, clearing a box = automatic, "Even split" resets.
+  Percent with nothing typed counts as Equal for money (`moneyMode`).
+  **Shares = "whose share are you paying?"** (v16 `covered_by` on `dutch_members` and `dutch_splits`): everyone has 1 share,
+  each person shows the number + **Change**, which opens the `WhoseShare` sheet (tick any number of people; the shares count
+  1 + ticked shows top right; OK sets it); picked people are struck
+  out, show "paid by X" (tap × to undo) and pay 0. Shares come from covers (`sharesFromCovers` / `cleanCovers` in calc.ts):
+  someone paid for cannot pay for others, only group members (no outsiders). Old own-split shares expenses keep their stored numbers.
+  Branches: `set-1` = old per-expense-only split, `set-2` = group split. Balances are **never stored**: `getGroup` works out paid / share / balance and the fewest
   payments (`settleUp`). **Mark as paid** saves a `dutch_payments` row (Undo deletes it) that moves balances to 0.
-  A member in an expense / payment cannot be removed. Changes nothing in bank / books / wallets / Dues.
+  A member in an expense / payment cannot be removed (with any group-split expense, nobody can). Changes nothing in bank / books / wallets / Dues.
   Logs: `place_kind 'dutch'` (what `dutch_group` / `dutch_expense` / `dutch_payment`), left out of Home Logs; the Go Dutch page
   **Log** pill opens `Logs { dutch: true }`. Screens: `GoDutchScreen` (groups, Open / Settled), `DutchGroupFormScreen`,
-  `DutchGroupScreen` (Expenses · Summary · Settle up), `DutchExpenseScreen`. Accent colour pink. Tests: `__tests__/dutch.test.ts`.
+  `DutchGroupScreen` (Expenses · Summary · Settle up), `DutchExpenseScreen`, `DutchSplitScreen`.
+  **Share report** (group header share icon + button on Settle up → `DutchShareScreen`): ticket-style **PDF only** (no PNG
+  sharing), `reports/dutchTicket.ts` (pdf-lib): phone-sized pages 380 × 760 pt with "1 / 3" pills (last page only as tall as
+  needed), pink header stub, tear lines with notches, who pays whom, already paid, each person, expenses, barcode on the last
+  page (compact ending without barcode if it would need a page of its own). Rows are never cut; a section that runs on repeats
+  "TITLE (continued)" (+ the Each person column header). The page previews every page in the app via native `renderPdfPages`
+  (PdfRenderer → PNGs in cache/preview, `ZaimNativeModule.kt`; native changes need a rebuild); Share PDF / Open PDF.
+  **Fair rounding**: `splitAmounts` / `allocate` give leftover fils to the largest remainders (tie: payer, then list order);
+  group-split expenses are allocated on the running total oldest-first (`groupPartsAll`), so each person's total share is
+  within 1 fil of exact (one expense's "your part" may differ by a fil). Accent colour pink. Tests: `__tests__/dutch.test.ts`.
 - **Activation** (`src/activation.ts`, `ActivationScreen`): 5-character code on first launch. Codes are kept only as
   `codeHash()` values in `CODES` (never write a code in plain text). `meta.activation_seen` (device only) keeps the latest
   time seen, so setting the clock back does not revive an ended trial. When a code has ended, the Activation page offers
@@ -155,8 +188,8 @@ Main ideas:
 
 ## Data layer (`src/db`)
 
-- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 14`**.
-  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`, v9 `logs` (+ `backfillLogs` for older data / backups without logs), v10 `reminders`, v11 Perse → Wallet names, v12 reminder pay columns, v13 `unlinkWalletsFromBank` (independent wallets' bank links undone; also runs after a restore), v14 Go Dutch tables (`dutch_groups`, `dutch_members`, `dutch_expenses`, `dutch_splits`, `dutch_payments`).
+- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 16`**.
+  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`, v9 `logs` (+ `backfillLogs` for older data / backups without logs), v10 `reminders`, v11 Perse → Wallet names, v12 reminder pay columns, v13 `unlinkWalletsFromBank` (independent wallets' bank links undone; also runs after a restore), v14 Go Dutch tables (`dutch_groups`, `dutch_members`, `dutch_expenses`, `dutch_splits`, `dutch_payments`), v15 Go Dutch group split columns, v16 Go Dutch `covered_by`.
   To change the schema: bump the version and add an `if (current < N)` step (use `CREATE … IF NOT EXISTS` / `addColumnIfMissing`).
 - `repo.ts`: books, Perse, bank, categories, sub-categories, entries (`ENTRY_SELECT` joins category/sub/person/firm names),
   dashboard queries, backup export/replace. `listEntriesFor('firm_id' | 'person_id', id)`.
@@ -173,7 +206,7 @@ Main ideas:
 - Tests: `npx jest`. Data tests run against real in-memory SQLite (`node:sqlite` mock at the top of each test file):
   `__tests__/ledger.test.ts`, `migration.test.ts`, `kanks.test.ts`, `managers.test.ts`, `dutch.test.ts`. Add tests for new data logic.
   `__tests__/App.test.tsx` **fails to run because of an old Jest setup problem** (not caused by recent work); ignore it unless asked.
-- Native module (`ZaimNativeModule.kt`) also has `writeCacheFile`, `writeReportFile`, `shareUri`, `openUri` (FileProvider
+- Native module (`ZaimNativeModule.kt`) also has `writeCacheFile`, `writeReportFile`, `shareUri`, `openUri`, `renderPdfPages` (FileProvider
   `${applicationId}.files`, `res/xml/zaim_file_paths.xml`).
 - Real app: an Android emulator is usually running (`adb devices`) with Metro on port 8081. JS-only changes:
   `adb shell am force-stop com.zaimspend && adb shell monkey -p com.zaimspend -c android.intent.category.LAUNCHER 1`, then

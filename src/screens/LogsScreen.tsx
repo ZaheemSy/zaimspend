@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { getBook, getEntry, getPettyWallet } from '../db/repo';
 import { getKankTxn } from '../db/kanks';
 import { getExpense, getGroup } from '../db/dutch';

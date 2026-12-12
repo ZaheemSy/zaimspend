@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
+import { Text } from './AppText';
 import { Chip } from './ui';
 import { DateField } from './DateField';
 import { colors, radius, shadow } from '../theme';

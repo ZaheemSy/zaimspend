@@ -1,6 +1,6 @@
 import React from 'react';
 import { FlexWidget, TextWidget } from 'react-native-android-widget';
-import { formatMoney } from '../utils/money';
+import { DIRHAM, formatMoney, formatPlain } from '../utils/money';
 
 /** Must match the Kotlin class name android/.../ZaimWidget.kt */
 export const WIDGET_NAME = 'ZaimWidget';
@@ -60,14 +60,11 @@ export function ZaimWidget({ data, width }: { data: ZaimWidgetData; width?: numb
       </FlexWidget>
 
       <FlexWidget style={{ flexDirection: 'column' }}>
-        <TextWidget
-          text={formatMoney(data.balance, data.currency)}
-          style={{ fontSize: compact ? 20 : 26, color: WHITE, fontWeight: 'bold' }}
-        />
-        <TextWidget
-          text={`balance  ·  out today ${formatMoney(data.spentToday, data.currency)}`}
-          style={{ fontSize: 12, color: MINT }}
-        />
+        <Amount minor={data.balance} currency={data.currency} size={compact ? 20 : 26} color={WHITE} bold />
+        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <TextWidget text="balance  ·  out today " style={{ fontSize: 12, color: MINT }} />
+          <Amount minor={data.spentToday} currency={data.currency} size={12} color={MINT} />
+        </FlexWidget>
       </FlexWidget>
 
       <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center' }}>
@@ -86,6 +83,20 @@ export function ZaimWidget({ data, width }: { data: ZaimWidgetData; width?: numb
         </FlexWidget>
         {quickButtons}
       </FlexWidget>
+    </FlexWidget>
+  );
+}
+
+/** An amount with the currency sign; for AED the Dirham sign is drawn with the app's own `Dirham` font (assets/fonts). */
+function Amount({ minor, currency, size, color, bold }: { minor: number; currency: string; size: number; color: `#${string}`; bold?: boolean }) {
+  const weight = bold ? ('bold' as const) : ('normal' as const);
+  if (currency !== 'AED') {
+    return <TextWidget text={formatMoney(minor, currency)} style={{ fontSize: size, color, fontWeight: weight }} />;
+  }
+  return (
+    <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <TextWidget text={DIRHAM} style={{ fontSize: size, color, fontFamily: bold ? 'Dirham_bold' : 'Dirham' }} />
+      <TextWidget text={` ${formatPlain(minor)}`} style={{ fontSize: size, color, fontWeight: weight }} />
     </FlexWidget>
   );
 }

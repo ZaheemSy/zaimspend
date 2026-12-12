@@ -5,6 +5,7 @@
 import { getKankPerson, KankDir, KankLoanView, KankPaymentView, KankPersonDetail, listKankPeople } from '../db/kanks';
 import { cell, DocCell, DocStat, DocTable, ddmmyyyy, money, moneyOrBlank, ReportDoc } from './doc';
 import { XSheet, xMoney } from './xlsx';
+import { currencySign } from '../utils/money';
 
 export type KanksReportKind = 'summary' | 'person' | 'full';
 
@@ -80,7 +81,7 @@ function infoLines(d: KanksReportData): string[] {
   }
   if (o.overdueOnly) lines.push('Only people with overdue loans');
   if (o.includeSettled) lines.push('Settled loans included');
-  lines.push(`Amounts in ${d.currency}`);
+  lines.push(`Amounts in ${currencySign(d.currency)}`);
   return lines;
 }
 
@@ -155,14 +156,14 @@ function paymentDetails(p: KankPaymentView, loans: KankLoanView[], currency: str
   };
   const parts = p.applied.map(a => `${dateOf(a.loanId)} loan ${money(a.amount)}`);
   const bits = [parts.length ? `Payment for ${parts.join(', ')}` : 'Payment'];
-  if (p.extra > 0) bits.push(`${money(p.extra)} ${currency} extra, added to "${moved}"`);
+  if (p.extra > 0) bits.push(`${currencySign(currency)} ${money(p.extra)} extra, added to "${moved}"`);
   return bits.join(' · ');
 }
 
 /** "Extra: from Received back 300.00 AED on 30/11/2026" */
 function extraDetails(l: KankLoanView, p: KankPersonDetail, currency: string): string {
   const pay = p[l.dir === 'lent' ? 'borrowed' : 'lent'].payments.find(x => x.id === l.extraOf);
-  return pay ? `Extra added from ${SIDE[pay.dir].back} ${money(pay.amount)} ${currency} on ${ddmmyyyy(pay.at)}` : 'Extra (paid more than was owed)';
+  return pay ? `Extra added from ${SIDE[pay.dir].back} ${currencySign(currency)} ${money(pay.amount)} on ${ddmmyyyy(pay.at)}` : 'Extra (paid more than was owed)';
 }
 
 /** Part A (account with running balance) and Part B (loans) for one side of one person. */

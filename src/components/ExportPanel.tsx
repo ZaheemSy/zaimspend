@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { openReport, ReportFile, ReportFormat, saveReport, shareReport, writeReport } from '../reports/exporter';
 import { Button } from './ui';
 import { Icon } from './Icon';

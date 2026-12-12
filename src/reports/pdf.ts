@@ -6,6 +6,7 @@
 import { PDFDocument, PDFFont, PDFPage, rgb, StandardFonts } from 'pdf-lib';
 import { DocCell, DocTable, ReportDoc, Tone, ddmmyyyy } from './doc';
 import { bytesToBase64 } from './base64';
+import { drawRichText, isGlyph, textWidth } from './pdfText';
 
 const A4 = { w: 595.28, h: 841.89 };
 const M = 36; // margin
@@ -55,7 +56,7 @@ class Writer {
       let good = this.ok.get(ch);
       if (good === undefined) {
         try {
-          this.font.encodeText(ch);
+          if (!isGlyph(ch)) this.font.encodeText(ch); // currency signs are drawn as shapes (pdfText.ts)
           good = true;
         } catch {
           good = false;
@@ -68,7 +69,7 @@ class Writer {
   }
 
   width(s: string, size: number, bold = false) {
-    return (bold ? this.bold : this.font).widthOfTextAtSize(s, size);
+    return textWidth(bold ? this.bold : this.font, s, size);
   }
 
   /** Splits text into lines that fit `max` points. Line breaks in the text (multi-line notes) are kept. */
@@ -107,7 +108,7 @@ class Writer {
   }
 
   text(s: string, x: number, y: number, size: number, opts: { bold?: boolean; color?: ReturnType<typeof rgb> } = {}) {
-    this.page.drawText(this.clean(s), {
+    drawRichText(this.page, this.clean(s), {
       x,
       y,
       size,

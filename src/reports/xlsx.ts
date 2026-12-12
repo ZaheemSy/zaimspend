@@ -5,6 +5,7 @@
  */
 import { strToU8, zipSync } from 'fflate';
 import { bytesToBase64 } from './base64';
+import { plainCurrency } from '../utils/money';
 
 /** 'wrap' = text that keeps its line breaks (multi-line notes), top aligned. */
 export type XStyle = 'text' | 'head' | 'date' | 'money' | 'int' | 'bold' | 'boldMoney' | 'wrap';
@@ -25,8 +26,9 @@ export interface XSheet {
 // Style ids in styles.xml below.
 const STYLE_ID: Record<XStyle, number> = { text: 0, head: 1, date: 2, money: 3, int: 4, bold: 5, boldMoney: 6, wrap: 7 };
 
+// Excel has no Dirham sign in its fonts: write "AED" instead.
 const esc = (s: string) =>
-  s
+  plainCurrency(s)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
